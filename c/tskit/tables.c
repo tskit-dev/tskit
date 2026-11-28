@@ -7208,18 +7208,28 @@ out:
 
 int
 tsk_table_collection_individual_topological_sort(
-    tsk_table_collection_t *self, tsk_flags_t TSK_UNUSED(options))
+    tsk_table_collection_t *self, tsk_flags_t options)
+{
+    return tsk_table_collection_individual_topological_sort_with_map(self, options, NULL);
+}
+
+int
+tsk_table_collection_individual_topological_sort_with_map(
+    tsk_table_collection_t *self, tsk_flags_t TSK_UNUSED(options), tsk_id_t *individual_map)
 {
     int ret = 0;
     tsk_id_t i, ret_id;
-    tsk_individual_table_t copy;
+    tsk_individual_table_t copy = { 0 };
     tsk_individual_t individual;
     tsk_individual_table_t *individuals = &self->individuals;
     tsk_node_table_t *nodes = &self->nodes;
     tsk_size_t num_individuals = individuals->num_rows;
     tsk_id_t *traversal_order = tsk_malloc(num_individuals * sizeof(*traversal_order));
-    tsk_id_t *new_id_map = tsk_malloc(num_individuals * sizeof(*new_id_map));
+    tsk_id_t *new_id_map = individual_map;
 
+    if (new_id_map == NULL) {
+        new_id_map = tsk_malloc(num_individuals * sizeof(*new_id_map));
+    }
     if (new_id_map == NULL || traversal_order == NULL) {
         ret = tsk_trace_error(TSK_ERR_NO_MEMORY);
         goto out;
@@ -7276,7 +7286,9 @@ tsk_table_collection_individual_topological_sort(
     ret = 0;
 out:
     tsk_safe_free(traversal_order);
-    tsk_safe_free(new_id_map);
+    if (individual_map == NULL) {
+        tsk_safe_free(new_id_map);
+    }
     tsk_individual_table_free(&copy);
     return ret;
 }

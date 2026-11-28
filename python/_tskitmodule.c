@@ -4493,18 +4493,28 @@ TableCollection_sort_individuals(TableCollection *self, PyObject *args, PyObject
 {
     int err;
     PyObject *ret = NULL;
+    PyArrayObject *individual_map = NULL;
+    npy_intp dims;
 
     if (TableCollection_check_state(self) != 0) {
         goto out;
     }
 
-    err = tsk_table_collection_individual_topological_sort(self->tables, 0);
+    dims = self->tables->individuals.num_rows;
+    individual_map = (PyArrayObject *) PyArray_SimpleNew(1, &dims, NPY_INT32);
+    if (individual_map == NULL) {
+        goto out;
+    }
+    err = tsk_table_collection_individual_topological_sort_with_map(
+        self->tables, 0, PyArray_DATA(individual_map));
     if (err != 0) {
         handle_library_error(err);
         goto out;
     }
-    ret = Py_BuildValue("");
+    ret = (PyObject *) individual_map;
+    individual_map = NULL;
 out:
+    Py_XDECREF(individual_map);
     return ret;
 }
 
