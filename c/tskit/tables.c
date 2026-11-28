@@ -7210,12 +7210,13 @@ int
 tsk_table_collection_individual_topological_sort(
     tsk_table_collection_t *self, tsk_flags_t options)
 {
-    return tsk_table_collection_individual_topological_sort_with_map(self, options, NULL);
+    return tsk_table_collection_individual_topological_sort_with_map(
+        self, options, NULL);
 }
 
 int
-tsk_table_collection_individual_topological_sort_with_map(
-    tsk_table_collection_t *self, tsk_flags_t TSK_UNUSED(options), tsk_id_t *individual_map)
+tsk_table_collection_individual_topological_sort_with_map(tsk_table_collection_t *self,
+    tsk_flags_t TSK_UNUSED(options), tsk_id_t *individual_map)
 {
     int ret = 0;
     tsk_id_t i, ret_id;

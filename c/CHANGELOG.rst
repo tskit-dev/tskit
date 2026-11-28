@@ -4,6 +4,11 @@
 
 In development
 
+**Features**
+
+- Add ``tsk_table_collection_individual_topological_sort_with_map`` to record
+  the new ID of each individual after sorting. (:issue:`3356`)
+
 --------------------
 [1.3.2] - 2026-10-30
 --------------------
