@@ -8781,9 +8781,18 @@ class TreeSequence:
         pairwise values using the `indexes` argument to :meth:`.divergence`,
         so see :meth:`.divergence` for a description of what exactly is computed.
 
+        For example, use ``ts.divergence_matrix(num_threads=2)`` to compute the
+        matrix for ``ts`` with up to two worker threads.
+
         :param list sample_sets: A list of sets of IDs of samples.
         :param list windows: The breakpoints of the windows (including start
             and end, so has one more entry than number of windows).
+        :param int num_threads: Maximum number of worker threads. The default
+            (0) runs in the calling thread. When ``windows`` is specified,
+            each task processes a group of whole windows. Otherwise, tasks
+            process contiguous groups of whole trees and their results are
+            combined. There is at most one task per window or tree,
+            respectively, so additional threads beyond that count do no work.
         :param str mode: A string giving the "type" of the statistic to be computed
             (defaults to "site"; the other option is "branch").
         :return: An array indexed by (window, sample_set, sample_set), or if windows is
@@ -8794,10 +8803,6 @@ class TreeSequence:
         # total span of the ts where the node is 'present' in the tree? We avoid this
         # by insisting on sample nodes.
 
-        # NOTE for documentation of num_threads. Need to explain that the
-        # its best to think of as the number of background *worker* threads.
-        # default is to run without any worker threads. If you want to run
-        # with all the cores on the machine, use num_threads=os.cpu_count().
         windows_specified = windows is not None
         windows = self.parse_windows(windows)
         mode = "site" if mode is None else mode
