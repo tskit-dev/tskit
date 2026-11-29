@@ -112,8 +112,8 @@ class VcfWriter:
                 "fully compliant with the VCF spec. If you still wish to write the VCF "
                 'please use the "allow_position_zero" argument to write_vcf. '
                 "Alternatively, you can increment all the positions by one using "
-                '"position_transform = lambda x: 1 + np.array(x)" or coerce the zero to one with '
-                '"position_transform = lambda x: np.fmax(1, x)"'
+                '"position_transform = lambda x: 1 + np.array(x)" or coerce the zero to '
+                'one with "position_transform = lambda x: np.fmax(1, x)"'
             )
 
         self.sample_mask = sample_mask
