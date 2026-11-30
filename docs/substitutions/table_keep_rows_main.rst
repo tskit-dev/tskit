@@ -9,6 +9,5 @@ this table before the operation, such that ``id_map[j] = -1``
 (:data:`tskit.NULL`) if row ``j`` was deleted, and ``id_map[j]``
 is the new ID of that row, otherwise.
 
-.. todo::
-    This needs some examples to link to. See
-    https://github.com/tskit-dev/tskit/issues/2708
+See :ref:`sec_tables_api_keeping_rows` for an example of using the map
+to update references to retained rows.

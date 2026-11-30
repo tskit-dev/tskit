@@ -1113,7 +1113,7 @@ import numpy as np
 tables = tskit.Tree.generate_balanced(3).tree_sequence.dump_tables()
 nodes = tables.nodes
 edges = tables.edges
-edges.keep_rows(nodes.time[edges.parent] <= 1)
+_ = edges.keep_rows(nodes.time[edges.parent] <= 1)
 ```
 
 Next, keep only the nodes that are still referenced by an edge.
