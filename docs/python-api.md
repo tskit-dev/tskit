@@ -1094,6 +1094,53 @@ Move some or all of these examples into a suitable alternative chapter.
 
 
 
+(sec_tables_api_keeping_rows)=
+
+#### Keeping selected rows
+
+The `keep_rows` method takes a boolean array with one entry per row and
+keeps the rows marked `True` in their original order. It returns an array
+indexed by the old row ID. Each entry is the new ID of that row, or
+`tskit.NULL` (-1) if the row was removed.
+
+For example, start with a tree on three samples and remove the edges with
+parents older than one time unit.
+
+```{code-cell} ipython3
+import tskit
+import numpy as np
+
+tables = tskit.Tree.generate_balanced(3).tree_sequence.dump_tables()
+nodes = tables.nodes
+edges = tables.edges
+edges.keep_rows(nodes.time[edges.parent] <= 1)
+```
+
+Next, keep only the nodes that are still referenced by an edge.
+
+```{code-cell} ipython3
+keep = np.zeros(len(nodes), dtype=bool)
+keep[edges.parent] = True
+keep[edges.child] = True
+id_map = nodes.keep_rows(keep)
+print(id_map.tolist())
+```
+
+The map `[-1, 0, 1, 2, -1]` shows that old node IDs 0 and 4 were removed.
+The edge table still contains old node IDs, so use the map to update both
+endpoint columns before rebuilding the tree sequence.
+
+```{code-cell} ipython3
+edges.parent = id_map[edges.parent]
+edges.child = id_map[edges.child]
+ts = tables.tree_sequence()
+print(ts.first().parent_dict)
+```
+
+Both remaining samples, now nodes 0 and 1, have node 2 as their parent.
+In a table collection with mutations or migrations, also update their
+node references and remove any rows that refer to deleted nodes.
+
 #### Table functions
 
 ```{eval-rst}
