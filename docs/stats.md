@@ -216,7 +216,7 @@ that each summarize aspects of the tree sequence in different but related ways.
 Roughly speaking, these answer the following sorts of question:
 
 site
-: How many mutations differentiate these two genomes?
+: At how many sites do these two genomes carry different alleles?
 
 branch
 : How long since these genomes' common ancestor?
@@ -224,13 +224,14 @@ branch
 node
 : On how much of the genome is each node an ancestor of only one of these genomes, but not both?
 
-These three examples can all be answered in the same way with the tree sequence:
-first, draw all the paths from one genome to the other through the tree sequence
+In `site` mode, compare the allelic states carried by the two genomes at each site.
+For example, if a lineage changes from A to G and then back to A, it has the
+same state as a lineage that carries A throughout, so that site contributes
+zero differences.
+For `branch` and `node` modes, draw the paths from one genome to the other
 (back up to their common ancestor and back down in each marginal tree).
-Then,
-(`site`) count the number of mutations falling on the paths,
-(`branch`) measure the length of the paths, or
-(`node`) count how often the path goes through each node.
+In `branch` mode, measure the length of the paths. In `node` mode, count
+how often the path goes through each node.
 There is more discussion of this correspondence in the paper describing these statistics,
 and precise definitions are given in each statistic.
 
