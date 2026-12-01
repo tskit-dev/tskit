@@ -9,3 +9,15 @@ If you wish to join email [admin@tskit.dev](mailto:admin@tskit.dev).
 
 We ask all users to follow our [code of conduct](https://github.com/tskit-dev/.github/blob/main/CODE_OF_CONDUCT.md)
 when interacting with the project.
+
+## AI-assisted contributions
+
+You are welcome to use LLMs to generate code contributions. Contributions of
+any kind from tskit users are welcome if it helps you do your work better.
+However, as a rule we discourage automated contributions based purely on code
+scanning, because these create a significant maintainer overhead and are often
+solving "problems" that don't really exist. Please limit such contributions to
+clear bug fixes in documented workflows.
+
+If you use a coding agent, [AGENTS.md](AGENTS.md) has the instructions it
+needs for working in this repository.
