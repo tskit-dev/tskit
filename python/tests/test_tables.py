@@ -3421,6 +3421,32 @@ class TestSimplifyTables:
                     assert metadata[parent]["original_id"] == original_parent
         assert set(tables.individuals.parents) != {tskit.NULL}
 
+    def test_sort_individuals_returns_id_map(self):
+        tables = tskit.TableCollection(1)
+        tables.individuals.add_row(parents=[2, tskit.NULL], metadata=b"parent")
+        tables.individuals.add_row(parents=[0], metadata=b"child")
+        tables.individuals.add_row(metadata=b"grandparent")
+        for individual in [0, 1, 2, tskit.NULL]:
+            tables.nodes.add_row(time=0, individual=individual)
+
+        id_map = tables.sort_individuals()
+        assert id_map.dtype == np.int32
+        np.testing.assert_array_equal(id_map, [1, 2, 0])
+        assert [row.metadata for row in tables.individuals] == [
+            b"grandparent",
+            b"parent",
+            b"child",
+        ]
+        np.testing.assert_array_equal(tables.individuals.parents, [0, tskit.NULL, 1])
+        np.testing.assert_array_equal(tables.nodes.individual, [1, 2, 0, tskit.NULL])
+        np.testing.assert_array_equal(tables.sort_individuals(), [0, 1, 2])
+
+    def test_sort_empty_individuals_returns_empty_id_map(self):
+        tables = tskit.TableCollection(1)
+        id_map = tables.sort_individuals()
+        assert id_map.dtype == np.int32
+        assert id_map.shape == (0,)
+
     def test_individual_mapping(self):
         tables = wf.wf_sim(
             9,

@@ -9515,7 +9515,9 @@ test_sort_tables_individuals(void)
                                     "2      0.5    0  1\n"
                                     "3      0.3    1  2\n";
     const tsk_id_t bad_parents[] = { 200 };
-    tsk_id_t ret_id;
+    const tsk_id_t expected_map[] = { 4, 5, 2, 0, 1, 3 };
+    const tsk_id_t identity_map[] = { 0, 1, 2, 3, 4, 5 };
+    tsk_id_t ret_id, individual_map[7];
 
     ret = tsk_table_collection_init(&tables, 0);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
@@ -9535,31 +9537,40 @@ test_sort_tables_individuals(void)
         &tables, TSK_CHECK_INDIVIDUAL_ORDERING);
     CU_ASSERT_EQUAL_FATAL(ret, TSK_ERR_UNSORTED_INDIVIDUALS);
 
-    ret = tsk_table_collection_individual_topological_sort(&tables, 0);
+    ret = tsk_table_collection_individual_topological_sort_with_map(
+        &tables, 0, individual_map);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_EQUAL(tsk_memcmp(individual_map, expected_map, sizeof(expected_map)), 0);
     ret = (int) tsk_table_collection_check_integrity(
         &tables, TSK_CHECK_INDIVIDUAL_ORDERING);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
 
+    ret = tsk_table_collection_individual_topological_sort_with_map(&copy, 0, NULL);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_FATAL(tsk_table_collection_equals(&tables, &copy, 0));
+
     /* Check that the sort is stable */
-    tsk_table_collection_free(&copy);
-    ret = tsk_table_collection_copy(&tables, &copy, 0);
+    ret = tsk_table_collection_individual_topological_sort(&copy, 0);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
-    ret = tsk_table_collection_individual_topological_sort(&tables, 0);
+    ret = tsk_table_collection_individual_topological_sort_with_map(
+        &tables, 0, individual_map);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_EQUAL(tsk_memcmp(individual_map, identity_map, sizeof(identity_map)), 0);
     CU_ASSERT_FATAL(tsk_table_collection_equals(&tables, &copy, 0));
 
     /* Errors on bad table */
     ret_id = tsk_individual_table_add_row(
         &tables.individuals, 0, NULL, 0, bad_parents, 1, NULL, 0);
     CU_ASSERT_EQUAL_FATAL(ret_id, 6);
-    ret = tsk_table_collection_individual_topological_sort(&tables, 0);
+    ret = tsk_table_collection_individual_topological_sort_with_map(
+        &tables, 0, individual_map);
     CU_ASSERT_EQUAL(ret, TSK_ERR_INDIVIDUAL_OUT_OF_BOUNDS);
 
     /* Errors on cycle */
     tsk_individual_table_clear(&tables.individuals);
     parse_individuals(individuals_cycle, &tables.individuals);
-    ret = tsk_table_collection_individual_topological_sort(&tables, 0);
+    ret = tsk_table_collection_individual_topological_sort_with_map(
+        &tables, 0, individual_map);
     CU_ASSERT_EQUAL(ret, TSK_ERR_INDIVIDUAL_PARENT_CYCLE);
 
     tsk_table_collection_free(&tables);

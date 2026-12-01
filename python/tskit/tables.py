@@ -3841,9 +3841,12 @@ class TableCollection(metadata.MetadataProvider):
         and the parent column is remapped as required. Node references to individuals
         are also updated. This is a stricter order than is required for a valid tree
         sequence.
+
+        :return: An array of new individual IDs, indexed by the old individual ID.
+        :rtype: numpy.ndarray (dtype=np.int32)
         """
-        self._ll_tables.sort_individuals()
         # TODO add provenance
+        return self._ll_tables.sort_individuals()
 
     def canonicalise(self, remove_unreferenced=None):
         """

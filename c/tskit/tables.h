@@ -4248,6 +4248,24 @@ int tsk_table_collection_individual_topological_sort(
     tsk_table_collection_t *self, tsk_flags_t options);
 
 /**
+@brief Sorts the individual table and records the new ID of each individual.
+
+@rst
+Sorts the table as in :c:func:`tsk_table_collection_individual_topological_sort`.
+On success, ``individual_map[j]`` is the new ID of the individual with old ID ``j``.
+@endrst
+
+@param self A pointer to a tsk_table_collection_t object.
+@param options Sort options. Currently unused; should be
+    set to zero to ensure compatibility with later versions of tskit.
+@param individual_map An array of length equal to the number of individuals,
+    or NULL if the mapping is not needed.
+@return Return 0 on success or a negative value on failure.
+*/
+int tsk_table_collection_individual_topological_sort_with_map(
+    tsk_table_collection_t *self, tsk_flags_t options, tsk_id_t *individual_map);
+
+/**
 @brief Puts the tables into canonical form.
 
 @rst
