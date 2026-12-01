@@ -166,6 +166,11 @@ If you would just like to review someone else's proposed changes
 (either to the code or to the docs), then
 skip to {ref}`sec_development_workflow_anothers_commit`.
 
+If you are using an LLM or coding agent to help with your contribution,
+please read the
+[AI-assisted contributions](https://github.com/tskit-dev/tskit/blob/main/CONTRIBUTING.md#ai-assisted-contributions)
+policy first.
+
 0.  Open an [issue](http://github.com/tskit-dev/tskit/issues) with your proposed
     functionality/fix. If adding or changing the public API close thought should be given to
     names and signatures of proposed functions. If consensus is reached that your
@@ -514,7 +519,7 @@ if you encounter problems with compiling or running the tests.
 
 After you have installed the basic {ref}`sec_development_getting_started_requirements`
 and created a {ref}`development environment <sec_development_getting_started_environment>`,
-run `uv sync` at the repo root. This will install all dependencies and build
+run `uv sync` in the `python` directory. This will install all dependencies and build
 the low-level {ref}`sec_development_python_c` module automatically.
 
 To make sure that your development environment is working, run some
@@ -610,7 +615,7 @@ uv run pytest --skip-slow
 ```
 
 If you have an agent running the tests in a sandboxed environment, you may need to
-skip tests thsat require network access or FIFOs:
+skip tests that require network access or FIFOs:
 
 ```bash
 uv run pytest --skip-network
@@ -689,7 +694,7 @@ install directly from  GitHub requires you to specify `subdirectory=python`.)
 ### Troubleshooting
 
 - If `make` is giving you strange errors, or if tests are failing for
-  strange reasons, try running `make clean` in the project root
+  strange reasons, try running `make clean` in the `python` directory
   and then rebuilding.
 - Beware of multiple versions of the python library installed by different
   programs (e.g., pip versus installing locally from source)! In python,
