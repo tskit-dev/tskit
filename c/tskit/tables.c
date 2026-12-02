@@ -7162,8 +7162,8 @@ tsk_individual_table_topological_sort(
             incoming_edge_count[self->parents[i]]++;
         }
     }
-    /* Start with childless individuals in descending row order. The caller
-     * reverses the traversal, preserving the relative order of these individuals. */
+    /* Start with childless individuals in descending row order. Reversing
+     * the traversal preserves the relative order of these individuals. */
     for (i = (tsk_id_t) num_individuals - 1; i >= 0; i--) {
         if (incoming_edge_count[i] == 0) {
             traversal_order[todo_insertion_point] = i;
