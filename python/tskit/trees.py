@@ -5221,7 +5221,7 @@ class TreeSequence:
             is only relevant when trees have multiple roots.
         :param bool sample_counts: Deprecated since 0.2.4.
         :return: An iterator over the Trees in this tree sequence.
-        :rtype: collections.abc.Iterable, :class:`Tree`
+        :rtype: :class:`collections.abc.Iterator`
         """
         # tracked_leaves, leaf_counts and leaf_lists are deprecated aliases
         # for tracked_samples, sample_counts and sample_lists respectively.
@@ -5258,7 +5258,7 @@ class TreeSequence:
             current tree sequence, and the first tree of the ``other`` tree sequence;
             the ``.left`` attribute of the initial interval will be 0 and the ``.right``
             attribute will be the smallest non-zero breakpoint of the 2 tree sequences.
-        :rtype: iter(:class:`Interval`, :class:`Tree`, :class:`Tree`)
+        :rtype: :class:`collections.abc.Iterator`
 
         """
         if self.sequence_length != other.sequence_length:

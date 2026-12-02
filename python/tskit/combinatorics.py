@@ -667,7 +667,8 @@ def all_trees(num_leaves, span=1):
 
     :param int num_leaves: The number of leaves of the tree to generate.
     :param float span: The genomic span of each returned tree.
-    :rtype: tskit.Tree
+    :return: An iterator yielding a :class:`tskit.Tree` for each labelled tree.
+    :rtype: :class:`collections.abc.Iterator`
     """
     for rank_tree in RankTree.all_labelled_trees(num_leaves):
         yield rank_tree.to_tsk_tree(span=span)
@@ -679,7 +680,8 @@ def all_tree_shapes(num_leaves, span=1):
 
     :param int num_leaves: The number of leaves of the tree to generate.
     :param float span: The genomic span of each returned tree.
-    :rtype: tskit.Tree
+    :return: An iterator yielding a :class:`tskit.Tree` for each shape.
+    :rtype: :class:`collections.abc.Iterator`
     """
     for rank_tree in RankTree.all_unlabelled_trees(num_leaves):
         default_labelling = rank_tree.label_unrank(0)
@@ -695,7 +697,8 @@ def all_tree_labellings(tree, span=1):
     :param tskit.Tree tree: The tree used to generate
         labelled trees of the same shape.
     :param float span: The genomic span of each returned tree.
-    :rtype: tskit.Tree
+    :return: An iterator yielding a :class:`tskit.Tree` for each labelling.
+    :rtype: :class:`collections.abc.Iterator`
     """
     rank_tree = RankTree.from_tsk_tree(tree)
     for labelling in RankTree.all_labellings(rank_tree):
