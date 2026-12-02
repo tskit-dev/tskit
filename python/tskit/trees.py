@@ -5220,7 +5220,7 @@ class TreeSequence:
             those subtending meaningful topology, set this to 2. This value
             is only relevant when trees have multiple roots.
         :param bool sample_counts: Deprecated since 0.2.4.
-        :return: An iterator over the Trees in this tree sequence.
+        :return: An iterator over the :class:`Tree` objects in this tree sequence.
         :rtype: :class:`collections.abc.Iterator`
         """
         # tracked_leaves, leaf_counts and leaf_lists are deprecated aliases
@@ -5253,7 +5253,8 @@ class TreeSequence:
             :meth:`.trees` method when constructing the returned trees.
 
         :return: An iterator returning successive tuples of the form
-            ``(interval, tree_self, tree_other)``. For example, the first item returned
+            ``(interval, tree_self, tree_other)``, with an :class:`Interval` and
+            two :class:`Tree` objects. For example, the first item returned
             will consist of an tuple of the initial interval, the first tree of the
             current tree sequence, and the first tree of the ``other`` tree sequence;
             the ``.left`` attribute of the initial interval will be 0 and the ``.right``
