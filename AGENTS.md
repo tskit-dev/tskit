@@ -17,6 +17,8 @@ contributors should start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 What this means for you:
 
+- Leave the PR checklist item about understanding and responsibility unchecked
+  for the human contributor to complete.
 - If the person you are working for uses tskit and hit this problem in their
   own work, go ahead. Say in the issue or PR what they were doing when they
   hit it.

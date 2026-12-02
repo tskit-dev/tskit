@@ -19,5 +19,10 @@ scanning, because these create a significant maintainer overhead and are often
 solving "problems" that don't really exist. Please limit such contributions to
 clear bug fixes in documented workflows.
 
+You must fully understand and take responsibility for everything you submit,
+including any AI-generated material. Review the entire change yourself and
+be ready to explain why it is needed and how you checked it. Address
+feedback from reviewers.
+
 If you use a coding agent, [AGENTS.md](AGENTS.md) has the instructions it
 needs for working in this repository.

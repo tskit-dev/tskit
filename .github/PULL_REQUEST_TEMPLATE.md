@@ -8,6 +8,7 @@ Fixes #(issue) <- Putting the issue number here will auto-close the issue when t
 
 # PR Checklist:
 
+- [ ] I have personally reviewed and fully understand this contribution, including any AI-generated material, and I take responsibility for it.
 - [ ] Tests that fully cover new/changed functionality.
 - [ ] Documentation including tutorial content if appropriate.
 - [ ] Changelogs, if there are API changes.
