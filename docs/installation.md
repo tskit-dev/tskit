@@ -32,8 +32,13 @@ so it may already be installed if you use such software.
 
 ## Requirements
 
-Tskit requires Python 3.12+. There are no external C library dependencies. Python
-dependencies are installed automatically by `pip` or `conda`.
+This release of `tskit` requires Python 3.12 or later. If you use an older
+Python version, check the `Requires-Python` field for the corresponding
+[tskit release on PyPI](https://pypi.org/project/tskit/#history).
+`pip` uses this field to choose a release compatible with your interpreter.
+
+There are no external C library dependencies. Python dependencies are
+installed automatically by `pip` or `conda`.
 
 (sec_installation_conda)=
 
