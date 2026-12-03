@@ -3841,6 +3841,12 @@ class TableCollection(metadata.MetadataProvider):
         and the parent column is remapped as required. Node references to individuals
         are also updated. This is a stricter order than is required for a valid tree
         sequence.
+
+        The sort can change individual IDs even if each parent already precedes
+        its children. The traversal starts with childless individuals in descending
+        row order and adds a parent when its last child has been visited. The result
+        is the reverse of this traversal. For example, with parents 0 and 1 and a
+        child whose parent list is ``[0, 1]``, the two parents exchange positions.
         """
         self._ll_tables.sort_individuals()
         # TODO add provenance

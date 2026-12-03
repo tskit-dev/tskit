@@ -4236,7 +4236,8 @@ int tsk_table_collection_sort(
 @rst
 Sorts the individual table in place, so that parents come before children,
 and the parent column is remapped as required. Node references to individuals
-are also updated.
+are also updated. This can change individual IDs even when every parent
+already precedes its children.
 @endrst
 
 @param self A pointer to a tsk_table_collection_t object.

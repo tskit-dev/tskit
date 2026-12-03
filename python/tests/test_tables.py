@@ -1684,6 +1684,22 @@ common_tests = [
 ]
 
 
+def test_individual_topological_sort_can_reorder_sorted_parents():
+    tables = tskit.TableCollection(1)
+    tables.individuals.add_row(metadata=b"first")
+    tables.individuals.add_row(metadata=b"second")
+    tables.individuals.add_row(parents=[0, 1], metadata=b"child")
+    tables.nodes.add_row(time=0, individual=0)
+
+    tables.sort_individuals()
+    assert [row.metadata for row in tables.individuals] == [b"second", b"first", b"child"]
+    np.testing.assert_array_equal(tables.individuals[2].parents, [1, 0])
+    assert tables.nodes[0].individual == 1
+    once_sorted = tables.copy()
+    tables.sort_individuals()
+    tables.assert_equals(once_sorted)
+
+
 class TestIndividualTable(*common_tests):
     columns = [UInt32Column("flags")]
     ragged_list_columns = [
