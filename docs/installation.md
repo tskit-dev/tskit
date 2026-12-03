@@ -32,8 +32,24 @@ so it may already be installed if you use such software.
 
 ## Requirements
 
-Tskit requires Python 3.12+. There are no external C library dependencies. Python
-dependencies are installed automatically by `pip` or `conda`.
+There are no external C library dependencies. Python dependencies are
+installed automatically by `pip` or `conda`.
+
+(sec_installation_python_support)=
+
+### Python version support
+
+The minimum supported Python version is set for each `tskit` release.
+The test matrix covers the oldest and newest supported versions. PyPI wheel
+builds cover the CPython versions listed in the release's build configuration.
+See the [tskit-dev support guidelines](https://github.com/tskit-dev/.github/blob/main/repo_administration.md#python-version-support)
+for how these are updated together.
+
+This release requires Python 3.12 or later and builds PyPI wheels for
+CPython 3.12 through 3.15 on supported platforms. To check an older release,
+select its version from the [PyPI release history](https://pypi.org/project/tskit/#history)
+and read the `Requires-Python` field on that version's page. `pip` and `conda`
+can choose an earlier compatible release for an environment using an older Python.
 
 (sec_installation_conda)=
 

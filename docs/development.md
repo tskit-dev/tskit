@@ -44,6 +44,9 @@ documented in the
 [repo administration guide](https://github.com/tskit-dev/.github/blob/main/repo_administration.md)
 in the `tskit-dev/.github` repository. Maintainers should read that document
 before making changes to CI configuration, dependency groups, or the release process.
+When updating supported Python versions, follow the guide's
+[Python version support section](https://github.com/tskit-dev/.github/blob/main/repo_administration.md#python-version-support)
+and update the {ref}`installation guide<sec_installation_python_support>`.
 
 
 (sec_development_structure)=
