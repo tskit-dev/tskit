@@ -10847,6 +10847,13 @@ class TreeSequence:
         where :math:`\\mathbb{E}[t | t < a]` is the average pair coalescence time
         conditional on coalescence after the start of the last epoch.
 
+        .. note::
+
+            When time is measured in generations and the standard panmictic
+            diploid coalescent applies, a pair of lineages coalesces at a rate
+            of :math:`1 / (2 N_e)`. Thus a rate :math:`r` corresponds to a
+            diploid effective population size of :math:`N_e = 1 / (2r)`.
+
         The first breakpoint in `time_windows` must start at the age of the
         samples, and the last must end at infinity. In the output array, any
         time windows where all pairs have coalesced by start of the window will
