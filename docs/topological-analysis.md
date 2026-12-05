@@ -122,6 +122,30 @@ on high performance methods including the `numba` approach.
 :::
 
 
+(sec_simplification_roots)=
+
+## Roots after simplification
+
+With the default options, {meth}`TreeSequence.simplify` removes ancestry above
+the most recent common ancestors (MRCAs) of the selected samples. With
+`keep_unary=True`, it retains nodes that have one child in the ancestry of
+the selected samples. This can include nodes above their MRCAs, even with
+`keep_input_roots=False`.
+
+In this three-sample tree, samples 1 and 2 share an MRCA at time 1. Simplifying
+to those two samples makes their MRCA the root with the default options. With
+`keep_unary=True`, the original root at time 2 remains and has one child.
+
+```{code-cell} ipython3
+comb_ts = tskit.Tree.generate_comb(3).tree_sequence
+for keep_unary in (False, True):
+    simplified_tree = comb_ts.simplify(
+        [1, 2], keep_unary=keep_unary, keep_input_roots=False
+    ).first()
+    print(f"{keep_unary=}, root time = {simplified_tree.time(simplified_tree.root)}")
+```
+
+
 (sec_combinatorics)=
 
 ## Identifying and counting topologies

@@ -3651,11 +3651,11 @@ class TableCollection(metadata.MetadataProvider):
             associated with an individual in the individuals table. Cannot be
             specified at the same time as ``keep_unary``. (Default: ``None``,
             equivalent to False)
-        :param bool keep_input_roots: Whether to retain history ancestral to the
-            MRCA of the samples. If ``False``, no topology older than the MRCAs of the
-            samples will be included. If ``True`` the roots of all trees in the returned
-            tree sequence will be the same roots as in the original tree sequence.
-            (Default: False)
+        :param bool keep_input_roots: If ``True``, retain the roots of the input trees
+            that are ancestral to the selected samples. If ``False``, ancestry above the
+            most recent common ancestors of the samples can still be retained by
+            ``keep_unary`` or ``keep_unary_in_individuals``.
+            See :ref:`sec_simplification_roots` for an example. (Default: False)
         :param bool record_provenance: If True, record details of this call to
             simplify in the returned tree sequence's provenance information
             (Default: True).
