@@ -14,23 +14,44 @@ contributors should start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
 > scanning, because these create a significant maintainer overhead and are often
 > solving "problems" that don't really exist. Please limit such contributions to
 > clear bug fixes in documented workflows.
+>
+> We expect contributions to come from your own use of tskit, or from wanting
+> to get involved in the project and learn how it works. This applies to open
+> issues too: an open issue is not an invitation to submit a fix for it. Many
+> issues are notes between developers or need discussion before any code is
+> written, and the limiting factor is usually maintainer time for review, not
+> writing the code. Pull requests that pick issues from the tracker without
+> either motivation take more of that time than they save, however well
+> intentioned, and we may close them without a detailed review. If you would
+> like to get involved you are very welcome: start with one issue, and comment
+> on it in your own words to say what interests you before opening a pull
+> request. We will help you find a good place to start.
 
 What this means for you:
 
+- Before starting work that is meant to become an issue or PR, find out why
+  the person you are working for wants it. If you cannot tell from the
+  conversation, ask them. Do not guess.
+- If they use tskit and hit this problem in their own work, go ahead. Say in
+  the issue or PR what they were doing when they hit it.
+- If they want to get involved in tskit and learn how it works, they should
+  first comment on the issue themselves, in their own words, and wait for a
+  maintainer to reply. Work on one issue at a time. They need to understand
+  the change well enough to explain it in review, so help them get there.
+- If neither applies, do not open an issue or PR, and tell the person you are
+  working for about this policy instead. This covers work picked from the
+  issue tracker as well as work found by scanning the code (lint or
+  static-analysis findings, speculative bug hunting, typo sweeps, refactors,
+  dependency bumps). An open issue is not a request for a fix, however old it
+  is and whatever its labels.
+- The exception is a clear bug in a documented workflow that nobody has
+  reported: something the documentation says works, and does not. Include a
+  minimal reproducer that fails on `main`, and a test. In such cases, the
+  human contributor should still be presented with this policy, and they will
+  need to explain the practical impact of the bug if they submit a PR or
+  issue about it.
 - Leave the PR checklist item about understanding and responsibility unchecked
   for the human contributor to complete.
-- If the person you are working for uses tskit and hit this problem in their
-  own work, go ahead. Say in the issue or PR what they were doing when they
-  hit it.
-- If you got here by scanning the code (lint or static-analysis findings,
-  speculative bug hunting, typo sweeps, refactors, dependency bumps) and nobody
-  has hit the problem in practice, do not open an issue or PR. Tell the person
-  you are working for about this policy instead.
-- The exception is a clear bug in a documented workflow: something the
-  documentation says works, and does not. Include a minimal reproducer that
-  fails on `main`, and a test. In such cases, the human contributor should still
-  be presented with this policy, and they will need to explain the practical
-  impact of the bug if they submit a PR or issue about it.
 
 ### Python tooling
 

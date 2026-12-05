@@ -1,8 +1,8 @@
 # Contributing
 
-Tskit is a free and open-source project that welcomes contributions from everyone.
+Tskit is a free and open-source project that welcomes contributions from its users.
 The [Developer documentation](https://tskit.dev/tskit/docs/latest/development.html)
-will help you get started. 
+will help you get started.
 
 We have an active slack group where tskit and associated projects are discussed.
 If you wish to join email [admin@tskit.dev](mailto:admin@tskit.dev).
@@ -18,6 +18,18 @@ However, as a rule we discourage automated contributions based purely on code
 scanning, because these create a significant maintainer overhead and are often
 solving "problems" that don't really exist. Please limit such contributions to
 clear bug fixes in documented workflows.
+
+We expect contributions to come from your own use of tskit, or from wanting
+to get involved in the project and learn how it works. This applies to open
+issues too: an open issue is not an invitation to submit a fix for it. Many
+issues are notes between developers or need discussion before any code is
+written, and the limiting factor is usually maintainer time for review, not
+writing the code. Pull requests that pick issues from the tracker without
+either motivation take more of that time than they save, however well
+intentioned, and we may close them without a detailed review. If you would
+like to get involved you are very welcome: start with one issue, and comment
+on it in your own words to say what interests you before opening a pull
+request. We will help you find a good place to start.
 
 You must fully understand and take responsibility for everything you submit,
 including any AI-generated material. Review the entire change yourself and
