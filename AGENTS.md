@@ -28,7 +28,9 @@ What this means for you:
   you are working for about this policy instead.
 - The exception is a clear bug in a documented workflow: something the
   documentation says works, and does not. Include a minimal reproducer that
-  fails on `main`, and a test.
+  fails on `main`, and a test. In such cases, the human contributor should still
+  be presented with this policy, and they will need to explain the practical
+  impact of the bug if they submit a PR or issue about it.
 
 ### Python tooling
 
