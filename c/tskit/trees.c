@@ -3984,11 +3984,15 @@ tsk_treeseq_trait_covariance(const tsk_treeseq_t *self, tsk_size_t num_weights,
     int ret;
     const double *row;
     double *new_row;
-    double *means = tsk_calloc(num_weights, sizeof(double));
+    double *max_abs = tsk_calloc(num_weights, sizeof(double));
+    int *exps = tsk_calloc(num_weights, sizeof(int));
+    double *u0 = tsk_calloc(num_weights, sizeof(double));
+    double *shifted_means = tsk_calloc(num_weights, sizeof(double));
     double *new_weights = tsk_malloc((num_weights + 1) * num_samples * sizeof(double));
     weight_stat_params_t args = { num_samples = self->num_samples };
 
-    if (new_weights == NULL || means == NULL) {
+    if (new_weights == NULL || max_abs == NULL || exps == NULL || u0 == NULL
+        || shifted_means == NULL) {
         ret = tsk_trace_error(TSK_ERR_NO_MEMORY);
         goto out;
     }
@@ -3997,21 +4001,41 @@ tsk_treeseq_trait_covariance(const tsk_treeseq_t *self, tsk_size_t num_weights,
         goto out;
     }
 
-    // center weights
-    for (j = 0; j < num_samples; j++) {
-        row = GET_2D_ROW(weights, num_weights, j);
-        for (k = 0; k < num_weights; k++) {
-            means[k] += row[k];
+    if (num_samples > 0) {
+        // Scale by an exact power of 2 and shift by the first sample so that
+        // centering neither overflows nor loses precision on large offsets.
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            for (k = 0; k < num_weights; k++) {
+                double a = fabs(row[k]);
+                if (a > max_abs[k]) {
+                    max_abs[k] = a;
+                }
+            }
         }
-    }
-    for (k = 0; k < num_weights; k++) {
-        means[k] /= (double) num_samples;
-    }
-    for (j = 0; j < num_samples; j++) {
-        row = GET_2D_ROW(weights, num_weights, j);
-        new_row = GET_2D_ROW(new_weights, num_weights, j);
+        row = GET_2D_ROW(weights, num_weights, 0);
         for (k = 0; k < num_weights; k++) {
-            new_row[k] = row[k] - means[k];
+            if (max_abs[k] > 0.0 && tsk_isfinite(max_abs[k])) {
+                frexp(max_abs[k], &exps[k]);
+            }
+            u0[k] = ldexp(row[k], -exps[k]);
+        }
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            for (k = 0; k < num_weights; k++) {
+                shifted_means[k] += ldexp(row[k], -exps[k]) - u0[k];
+            }
+        }
+        for (k = 0; k < num_weights; k++) {
+            shifted_means[k] /= (double) num_samples;
+        }
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            new_row = GET_2D_ROW(new_weights, num_weights, j);
+            for (k = 0; k < num_weights; k++) {
+                new_row[k] = ldexp(
+                    (ldexp(row[k], -exps[k]) - u0[k]) - shifted_means[k], exps[k]);
+            }
         }
     }
 
@@ -4019,7 +4043,10 @@ tsk_treeseq_trait_covariance(const tsk_treeseq_t *self, tsk_size_t num_weights,
         trait_covariance_summary_func, &args, num_windows, windows, options, result);
 
 out:
-    tsk_safe_free(means);
+    tsk_safe_free(max_abs);
+    tsk_safe_free(exps);
+    tsk_safe_free(u0);
+    tsk_safe_free(shifted_means);
     tsk_safe_free(new_weights);
     return ret;
 }
@@ -4053,15 +4080,19 @@ tsk_treeseq_trait_correlation(const tsk_treeseq_t *self, tsk_size_t num_weights,
     tsk_size_t num_samples = self->num_samples;
     tsk_size_t j, k;
     int ret;
-    double *means = tsk_calloc(num_weights, sizeof(double));
-    double *meansqs = tsk_calloc(num_weights, sizeof(double));
+    double *max_abs = tsk_calloc(num_weights, sizeof(double));
+    int *exps = tsk_calloc(num_weights, sizeof(int));
+    double *u0 = tsk_calloc(num_weights, sizeof(double));
+    double *shifted_means = tsk_calloc(num_weights, sizeof(double));
+    double *sum_sq = tsk_calloc(num_weights, sizeof(double));
     double *sds = tsk_calloc(num_weights, sizeof(double));
     const double *row;
     double *new_row;
     double *new_weights = tsk_malloc((num_weights + 1) * num_samples * sizeof(double));
     weight_stat_params_t args = { num_samples = self->num_samples };
 
-    if (new_weights == NULL || means == NULL || meansqs == NULL || sds == NULL) {
+    if (new_weights == NULL || max_abs == NULL || exps == NULL || u0 == NULL
+        || shifted_means == NULL || sum_sq == NULL || sds == NULL) {
         ret = tsk_trace_error(TSK_ERR_NO_MEMORY);
         goto out;
     }
@@ -4071,36 +4102,66 @@ tsk_treeseq_trait_correlation(const tsk_treeseq_t *self, tsk_size_t num_weights,
         goto out;
     }
 
-    // center and scale weights
-    for (j = 0; j < num_samples; j++) {
-        row = GET_2D_ROW(weights, num_weights, j);
-        for (k = 0; k < num_weights; k++) {
-            means[k] += row[k];
-            meansqs[k] += row[k] * row[k];
+    if (num_samples > 0) {
+        // Scale by an exact power of 2, shift by the first sample, and use a
+        // two-pass sum of squared deviations so centering and scaling neither
+        // overflow/underflow nor suffer catastrophic cancellation.
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            for (k = 0; k < num_weights; k++) {
+                double a = fabs(row[k]);
+                if (a > max_abs[k]) {
+                    max_abs[k] = a;
+                }
+            }
         }
-    }
-    for (k = 0; k < num_weights; k++) {
-        means[k] /= (double) num_samples;
-        meansqs[k] -= means[k] * means[k] * (double) num_samples;
-        meansqs[k] /= (double) (num_samples - 1);
-        sds[k] = sqrt(meansqs[k]);
-    }
-    for (j = 0; j < num_samples; j++) {
-        row = GET_2D_ROW(weights, num_weights, j);
-        new_row = GET_2D_ROW(new_weights, num_weights + 1, j);
+        row = GET_2D_ROW(weights, num_weights, 0);
         for (k = 0; k < num_weights; k++) {
-            new_row[k] = (row[k] - means[k]) / sds[k];
+            if (max_abs[k] > 0.0 && tsk_isfinite(max_abs[k])) {
+                frexp(max_abs[k], &exps[k]);
+            }
+            u0[k] = ldexp(row[k], -exps[k]);
         }
-        // set final row to 1/n to compute frequency
-        new_row[num_weights] = 1.0 / (double) num_samples;
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            for (k = 0; k < num_weights; k++) {
+                shifted_means[k] += ldexp(row[k], -exps[k]) - u0[k];
+            }
+        }
+        for (k = 0; k < num_weights; k++) {
+            shifted_means[k] /= (double) num_samples;
+        }
+        for (j = 0; j < num_samples; j++) {
+            row = GET_2D_ROW(weights, num_weights, j);
+            new_row = GET_2D_ROW(new_weights, num_weights + 1, j);
+            for (k = 0; k < num_weights; k++) {
+                double d = (ldexp(row[k], -exps[k]) - u0[k]) - shifted_means[k];
+                new_row[k] = d;
+                sum_sq[k] += d * d;
+            }
+            // set final row to 1/n to compute frequency
+            new_row[num_weights] = 1.0 / (double) num_samples;
+        }
+        for (k = 0; k < num_weights; k++) {
+            sds[k] = sqrt(sum_sq[k] / (double) (num_samples - 1));
+        }
+        for (j = 0; j < num_samples; j++) {
+            new_row = GET_2D_ROW(new_weights, num_weights + 1, j);
+            for (k = 0; k < num_weights; k++) {
+                new_row[k] /= sds[k];
+            }
+        }
     }
 
     ret = tsk_treeseq_general_stat(self, num_weights + 1, new_weights, num_weights,
         trait_correlation_summary_func, &args, num_windows, windows, options, result);
 
 out:
-    tsk_safe_free(means);
-    tsk_safe_free(meansqs);
+    tsk_safe_free(max_abs);
+    tsk_safe_free(exps);
+    tsk_safe_free(u0);
+    tsk_safe_free(shifted_means);
+    tsk_safe_free(sum_sq);
     tsk_safe_free(sds);
     tsk_safe_free(new_weights);
     return ret;
