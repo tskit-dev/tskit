@@ -2279,6 +2279,102 @@ class TestTableCollectionIndexes:
         assert index.asdict() == {}
 
 
+class TestBuildIndex:
+    """
+    Tests that TableCollection.build_index() gives the edges sorted on the
+    keys that define the indexes.
+    """
+
+    def verify(self, tables):
+        tables.drop_index()
+        tables.build_index()
+        edges = tables.edges
+        time = tables.nodes.time[edges.parent]
+        insertion = np.lexsort((edges.child, edges.parent, time, edges.left))
+        removal = np.lexsort((-edges.child, -edges.parent, -time, edges.right))
+        np.testing.assert_array_equal(tables.indexes.edge_insertion_order, insertion)
+        np.testing.assert_array_equal(tables.indexes.edge_removal_order, removal)
+
+    def random_tables(self, num_edges, *, discrete, seed):
+        """
+        Returns sorted tables with the specified number of edges, in which
+        many nodes share a time and each parent and child pair has one edge.
+        """
+        rng = np.random.default_rng(seed)
+        num_nodes = 10 + num_edges // 2
+        tables = tskit.TableCollection(100)
+        time = rng.integers(0, 8, size=num_nodes).astype(np.float64)
+        tables.nodes.set_columns(flags=np.zeros(num_nodes, dtype=np.uint32), time=time)
+        # Choose from all the pairs in which the parent is older than the child
+        parent, child = np.nonzero(time[:, np.newaxis] > time)
+        keep = rng.choice(len(parent), size=num_edges, replace=False)
+        parent = parent[keep].astype(np.int32)
+        child = child[keep].astype(np.int32)
+        if discrete:
+            left = rng.integers(0, 50, size=num_edges).astype(np.float64)
+            right = left + rng.integers(1, 50, size=num_edges)
+        else:
+            left = rng.uniform(0, 50, size=num_edges)
+            right = left + rng.uniform(1e-6, 50, size=num_edges)
+        tables.edges.set_columns(left=left, right=right, parent=parent, child=child)
+        tables.sort()
+        return tables
+
+    @pytest.mark.parametrize("ts", tsutil.get_example_tree_sequences())
+    def test_examples(self, ts):
+        self.verify(ts.dump_tables())
+
+    def test_no_edges(self):
+        self.verify(tskit.TableCollection(1))
+
+    @pytest.mark.parametrize("num_edges", [1, 2, 10, 100, 1000])
+    @pytest.mark.parametrize("discrete", [True, False])
+    def test_random_tables(self, num_edges, discrete):
+        for seed in range(1, 6):
+            self.verify(self.random_tables(num_edges, discrete=discrete, seed=seed))
+
+    @pytest.mark.parametrize("num_edges", [10, 200])
+    def test_equal_time_parents_in_decreasing_id_order(self, num_edges):
+        # The sortedness requirements allow parents with the same time to be
+        # in any order.
+        tables = self.random_tables(num_edges, discrete=True, seed=42)
+        edges = tables.edges
+        time = tables.nodes.time[edges.parent]
+        order = np.lexsort((edges.left, edges.child, -edges.parent, time))
+        assert not np.array_equal(edges.parent[order], edges.parent)
+        edges.replace_with(edges[order])
+        self.verify(tables)
+
+    @pytest.mark.parametrize("num_edges", [10, 200])
+    def test_negative_zero_left(self, num_edges):
+        tables = self.random_tables(num_edges, discrete=True, seed=42)
+        left = tables.edges.left
+        left[::3] = -0.0
+        tables.edges.left = left
+        assert np.any(np.signbit(tables.edges.left))
+        self.verify(tables)
+
+    @pytest.mark.parametrize("num_bits", range(0, 53, 4))
+    def test_significant_bits(self, num_bits):
+        # Coordinates in [1, 3) with the specified number of random bits after
+        # the binary point, from all equal to the full precision of a double.
+        tables = self.random_tables(200, discrete=True, seed=42)
+        rng = np.random.default_rng(num_bits)
+        left = 1 + rng.integers(0, 2**num_bits, size=200) / 2**num_bits
+        tables.edges.left = left
+        tables.edges.right = left + 1
+        self.verify(tables)
+
+    @pytest.mark.parametrize("scale", [1e-300, 1 / 3, 1e290])
+    @pytest.mark.parametrize("discrete", [True, False])
+    def test_scaled_coordinates(self, scale, discrete):
+        tables = self.random_tables(200, discrete=discrete, seed=42)
+        tables.sequence_length *= scale
+        tables.edges.left = tables.edges.left * scale
+        tables.edges.right = tables.edges.right * scale
+        self.verify(tables)
+
+
 class TestSortTables:
     """
     Tests for the TableCollection.sort() and TableCollection.canonicalise() methods.
