@@ -582,6 +582,14 @@ def compute_general_two_site_stat_result(
     skip_ancestral = bool(polarised) & both_sites_vary
     use_row[0] &= ~skip_ancestral
     use_col[0] &= ~skip_ancestral
+    # As in C, if no allele at either site is carried by both sample sets for
+    # a two-way result, use only the ancestral alleles, as for a monomorphic
+    # site, giving nan for ratio statistics and zero otherwise.
+    no_shared = (use_row.sum(axis=0) == 0) | (use_col.sum(axis=0) == 0)
+    use_row[:, no_shared] = False
+    use_row[0, no_shared] = True
+    use_col[:, no_shared] = False
+    use_col[0, no_shared] = True
 
     for mut_a in range(num_row_alleles):
         a = int(mut_a + row_site_offset)
@@ -2592,6 +2600,28 @@ def test_two_way_same_sample_set_matches_one_way(set_up_ts, sample_set, stat):
     )
     one_way = ts.ld_matrix(sample_sets=sample_set, stat=stat)
     np.testing.assert_(np.all(np.isclose(two_way, one_way, equal_nan=True)))
+
+
+@pytest.mark.parametrize("stat", ["D2", "D2_unbiased", "r2"])
+def test_two_way_no_shared_alleles(stat):
+    # At site 0, sample set [0, 1] carries only C and sample set [2, 3] carries
+    # only T, so no allele is carried by both sets. As for a monomorphic site,
+    # two-way LD with site 0 should be nan for r2 and zero otherwise.
+    tables = tskit.Tree.generate_star(4).tree_sequence.dump_tables()
+    tables.sites.add_row(position=0, ancestral_state="A")
+    for node, derived_state in [(0, "C"), (1, "C"), (2, "T"), (3, "T")]:
+        tables.mutations.add_row(site=0, node=node, derived_state=derived_state)
+    tables.sites.add_row(position=0.5, ancestral_state="A")
+    tables.mutations.add_row(site=1, node=0, derived_state="G")
+    tables.mutations.add_row(site=1, node=2, derived_state="G")
+    ts = tables.tree_sequence()
+    ld = ts.ld_matrix(
+        sample_sets=[[0, 1], [2, 3]], indexes=(0, 1), sites=[[0], [0, 1]], stat=stat
+    )
+    if stat == "r2":
+        np.testing.assert_(np.all(np.isnan(ld)))
+    else:
+        np.testing.assert_(np.all(ld == 0))
 
 
 def set_up_branch_mode_ts():

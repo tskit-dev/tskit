@@ -940,10 +940,11 @@ ts.ld_matrix(sample_sets=[[0, 1, 2, 3], [4, 5, 6, 7]], indexes=[(0, 1)]) # -> 3 
 
 #### Alleles and branches not seen in a sample set
 
-Alleles that are not observed in a sample set (or branches on which mutation
-would produce such alleles) should not affect the LD computed for that sample
-set. For example, we expect LD computed for a subset of samples to give the
-same value as LD computed after simplifying the tree sequence to those samples.
+Alleles that are not observed in a sample set (or branches on which a mutation
+would not produce a polymorphism in the sample set) do not affect the LD
+computed for that sample set. For example, we expect LD computed for a subset
+of samples to give the same value as LD computed after simplifying the tree
+sequence to those samples.
 As shown in the next example, allele `T` is carried only by sample 2, so it is
 not used when computing LD among samples 0 and 1, and we expect equivalent
 results:
@@ -1003,7 +1004,9 @@ over a pair of sample sets computes {math}`D_i D_j`, which is the product of
 the covariance measure of LD within each sample set and is related to the
 covariance of {math}`D` between sample sets. Only alleles carried by both
 sample sets {math}`i` and {math}`j` are used (see
-{ref}`sec_stats_two_locus_unobserved`).
+{ref}`sec_stats_two_locus_unobserved`). If the two sample sets share no allele
+at either site, ratio statistics return `nan` and other implemented stats
+return zero.
 
 Only a subset of our summary functions are two-way statistics (see
 {ref}`sec_two_locus_summary_functions_two_way`). Note that the unbiased two-way

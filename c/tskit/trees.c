@@ -2492,6 +2492,14 @@ compute_general_normed_two_site_stat_result(const tsk_bitset_t *state,
                                && allele_carried(allele_counts,
                                    b_off + (mut_b * state_dim), k, set_indexes)
                                && !(skip_ancestral[k] && (mut_a == 0 || mut_b == 0));
+                if (num_a_carried[k] == 0 || num_b_carried[k] == 0) {
+                    // For two-way statistics, no allele at one of the sites is
+                    // carried by both sample sets, so each allele there is absent
+                    // from one of the sets. As for a monomorphic site, we evaluate
+                    // the summary function once, on the ancestral alleles: this
+                    // gives nan for ratio statistics and zero otherwise.
+                    pair_used[k] = mut_a == 0 && mut_b == 0;
+                }
                 any_pair_used = any_pair_used || pair_used[k];
             }
             // The summary function computes all results at once, so we skip
