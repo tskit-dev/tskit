@@ -4,6 +4,19 @@
 
 In development
 
+**Performance improvements**
+
+- ``TableCollection.build_index`` uses a radix sort, and is several times
+  faster on large tables. This also speeds up operations that rebuild the
+  indexes, such as ``TreeSequence.simplify`` and
+  ``TableCollection.tree_sequence``. Edges with the same coordinate are now
+  indexed in table order (reverse table order for ``edge_removal_order``).
+  This changes the indexes only for tables in which parents with the same
+  time are not in increasing ID order, which are not produced by
+  ``TableCollection.sort``. For such tables the order of ``Tree.roots`` and
+  of the edges within a step of ``TreeSequence.edge_diffs`` can change.
+  (:user:`andrewkern`, :issue:`3531`, :pr:`3532`)
+
 **Features**
 
 - ``TreeSequence.write_vcf`` and ``TreeSequence.as_vcf`` now accept an empty

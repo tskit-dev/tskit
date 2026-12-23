@@ -645,9 +645,18 @@ indexes built on the edges. To create a tree sequence from a table collection
 the tables must be indexed; the {meth}`TableCollection.build_index` method
 can be used to create an index on a table collection if necessary.
 
-:::{todo}
-Add more details on what the indexes actually are.
-:::
+There are two indexes, each of which is a list of all the edge IDs:
+
+- `edge_insertion_order` is the edges sorted by `left` coordinate. Edges with
+  the same `left` coordinate are in the order they have in the edge table.
+- `edge_removal_order` is the edges sorted by `right` coordinate. Edges with
+  the same `right` coordinate are in the reverse of the order they have in the
+  edge table.
+
+Because of the {ref}`sorting requirements<sec_edge_requirements>` on edges,
+edges that start at the same position are inserted in order of increasing
+parent time, and edges that end at the same position are removed in order of
+decreasing parent time.
 
 
 (sec_data_model_saving)=

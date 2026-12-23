@@ -10282,33 +10282,6 @@ out:
  * table_collection
  *************************/
 
-typedef struct {
-    tsk_id_t index;
-    /* These are the sort keys in order */
-    double first;
-    double second;
-    tsk_id_t third;
-    tsk_id_t fourth;
-} index_sort_t;
-
-static int
-cmp_index_sort(const void *a, const void *b)
-{
-    const index_sort_t *ca = (const index_sort_t *) a;
-    const index_sort_t *cb = (const index_sort_t *) b;
-    int ret = (ca->first > cb->first) - (ca->first < cb->first);
-    if (ret == 0) {
-        ret = (ca->second > cb->second) - (ca->second < cb->second);
-        if (ret == 0) {
-            ret = (ca->third > cb->third) - (ca->third < cb->third);
-            if (ret == 0) {
-                ret = (ca->fourth > cb->fourth) - (ca->fourth < cb->fourth);
-            }
-        }
-    }
-    return ret;
-}
-
 static int
 tsk_table_collection_check_offsets(const tsk_table_collection_t *self)
 {
@@ -11390,6 +11363,12 @@ tsk_table_collection_drop_index(
     return 0;
 }
 
+/* The insertion order is the edges sorted by left coordinate, with edges that
+ * have the same left coordinate in table order. The removal order is the
+ * edges sorted by right coordinate, with edges that have the same right
+ * coordinate in reverse table order. The edges are sorted by the time of the
+ * parent, so that edges are inserted in order of increasing parent time and
+ * removed in order of decreasing parent time. */
 int TSK_WARN_UNUSED
 tsk_table_collection_build_index(
     tsk_table_collection_t *self, tsk_flags_t TSK_UNUSED(options))
@@ -11397,10 +11376,11 @@ tsk_table_collection_build_index(
     int ret = TSK_ERR_GENERIC;
     tsk_id_t ret_id;
     tsk_size_t j;
-    double *time = self->nodes.time;
-    index_sort_t *sort_buff = NULL;
-    tsk_id_t parent;
+    const tsk_size_t num_edges = self->edges.num_rows;
+    tsk_id_t *insertion, *removal;
+    tsk_radix_sorter_t sorter;
 
+    tsk_memset(&sorter, 0, sizeof(sorter));
     /* For build indexes to make sense we must have referential integrity and
      * sorted edges */
     ret_id = tsk_table_collection_check_integrity(self, TSK_CHECK_EDGE_ORDERING);
@@ -11410,51 +11390,27 @@ tsk_table_collection_build_index(
     }
 
     tsk_table_collection_drop_index(self, 0);
-    self->indexes.edge_insertion_order
-        = tsk_malloc(self->edges.num_rows * sizeof(tsk_id_t));
-    self->indexes.edge_removal_order
-        = tsk_malloc(self->edges.num_rows * sizeof(tsk_id_t));
-    sort_buff = tsk_malloc(self->edges.num_rows * sizeof(index_sort_t));
-    if (self->indexes.edge_insertion_order == NULL
-        || self->indexes.edge_removal_order == NULL || sort_buff == NULL) {
+    insertion = tsk_malloc(num_edges * sizeof(*insertion));
+    removal = tsk_malloc(num_edges * sizeof(*removal));
+    self->indexes.edge_insertion_order = insertion;
+    self->indexes.edge_removal_order = removal;
+    if (insertion == NULL || removal == NULL) {
         ret = tsk_trace_error(TSK_ERR_NO_MEMORY);
         goto out;
     }
-
-    /* sort by left and increasing time to give us the order in which
-     * records should be inserted */
-    for (j = 0; j < self->edges.num_rows; j++) {
-        sort_buff[j].index = (tsk_id_t) j;
-        sort_buff[j].first = self->edges.left[j];
-        parent = self->edges.parent[j];
-        sort_buff[j].second = time[parent];
-        sort_buff[j].third = parent;
-        sort_buff[j].fourth = self->edges.child[j];
+    ret = tsk_radix_sorter_init(&sorter, num_edges);
+    if (ret != 0) {
+        goto out;
     }
-    qsort(
-        sort_buff, (size_t) self->edges.num_rows, sizeof(index_sort_t), cmp_index_sort);
-    for (j = 0; j < self->edges.num_rows; j++) {
-        self->indexes.edge_insertion_order[j] = sort_buff[j].index;
+    for (j = 0; j < num_edges; j++) {
+        insertion[j] = (tsk_id_t) j;
+        removal[j] = (tsk_id_t) (num_edges - 1 - j);
     }
-    /* sort by right and decreasing parent time to give us the order in which
-     * records should be removed. */
-    for (j = 0; j < self->edges.num_rows; j++) {
-        sort_buff[j].index = (tsk_id_t) j;
-        sort_buff[j].first = self->edges.right[j];
-        parent = self->edges.parent[j];
-        sort_buff[j].second = -time[parent];
-        sort_buff[j].third = -parent;
-        sort_buff[j].fourth = -self->edges.child[j];
-    }
-    qsort(
-        sort_buff, (size_t) self->edges.num_rows, sizeof(index_sort_t), cmp_index_sort);
-    for (j = 0; j < self->edges.num_rows; j++) {
-        self->indexes.edge_removal_order[j] = sort_buff[j].index;
-    }
-    self->indexes.num_edges = self->edges.num_rows;
-    ret = 0;
+    tsk_radix_sorter_argsort(&sorter, self->edges.left, num_edges, insertion);
+    tsk_radix_sorter_argsort(&sorter, self->edges.right, num_edges, removal);
+    self->indexes.num_edges = num_edges;
 out:
-    tsk_safe_free(sort_buff);
+    tsk_radix_sorter_free(&sorter);
     return ret;
 }
 

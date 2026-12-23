@@ -24,6 +24,7 @@
 
 #include "testlib.h"
 #include <tskit/core.h>
+#include <float.h>
 #include <math.h>
 #include <string.h>
 
@@ -635,6 +636,224 @@ test_bit_arrays(void)
     tsk_bitset_free(&arr);
 }
 
+typedef struct {
+    double value;
+    tsk_size_t position;
+    tsk_id_t id;
+} radix_reference_t;
+
+static int
+cmp_radix_reference(const void *a, const void *b)
+{
+    const radix_reference_t *ia = (const radix_reference_t *) a;
+    const radix_reference_t *ib = (const radix_reference_t *) b;
+    int ret = (ia->value > ib->value) - (ia->value < ib->value);
+
+    if (ret == 0) {
+        ret = (ia->position > ib->position) - (ia->position < ib->position);
+    }
+    return ret;
+}
+
+/* Sorts the n IDs in order by their values with the sorter, and checks the
+ * result against a comparison sort on the value and then the position of the
+ * ID in order. */
+static void
+verify_radix_argsort(tsk_radix_sorter_t *sorter, const double *values, tsk_size_t n,
+    const tsk_id_t *order)
+{
+    tsk_size_t j;
+    tsk_id_t *indexes = tsk_malloc(n * sizeof(*indexes));
+    radix_reference_t *reference = tsk_malloc(n * sizeof(*reference));
+
+    CU_ASSERT_FATAL(indexes != NULL);
+    CU_ASSERT_FATAL(reference != NULL);
+    for (j = 0; j < n; j++) {
+        indexes[j] = order[j];
+        reference[j].value = values[order[j]];
+        reference[j].position = j;
+        reference[j].id = order[j];
+    }
+    qsort(reference, (size_t) n, sizeof(*reference), cmp_radix_reference);
+    tsk_radix_sorter_argsort(sorter, values, n, indexes);
+    for (j = 0; j < n; j++) {
+        CU_ASSERT_EQUAL_FATAL(indexes[j], reference[j].id);
+    }
+    free(indexes);
+    free(reference);
+}
+
+static uint64_t
+radix_test_random(uint64_t *state)
+{
+    *state = *state * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+    return *state >> 33;
+}
+
+/* Checks sorts of the n values with the IDs given in increasing, decreasing
+ * and shuffled order. */
+static void
+verify_radix_sorter(const double *values, tsk_size_t n)
+{
+    int ret;
+    tsk_size_t j, k;
+    tsk_id_t tmp;
+    uint64_t state = 42;
+    tsk_radix_sorter_t sorter;
+    tsk_id_t *order = tsk_malloc(n * sizeof(*order));
+
+    CU_ASSERT_FATAL(order != NULL);
+    ret = tsk_radix_sorter_init(&sorter, n);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+
+    for (j = 0; j < n; j++) {
+        order[j] = (tsk_id_t) j;
+    }
+    verify_radix_argsort(&sorter, values, n, order);
+    for (j = 0; j < n; j++) {
+        order[j] = (tsk_id_t) (n - 1 - j);
+    }
+    verify_radix_argsort(&sorter, values, n, order);
+    for (j = n; j > 1; j--) {
+        k = (tsk_size_t) (radix_test_random(&state) % j);
+        tmp = order[j - 1];
+        order[j - 1] = order[k];
+        order[k] = tmp;
+    }
+    verify_radix_argsort(&sorter, values, n, order);
+
+    tsk_radix_sorter_free(&sorter);
+    free(order);
+}
+
+static void
+test_radix_sorter_empty(void)
+{
+    double values[] = { 1.5 };
+
+    verify_radix_sorter(values, 0);
+    verify_radix_sorter(values, 1);
+}
+
+static void
+test_radix_sorter_ties(void)
+{
+    double values[100];
+    tsk_size_t j;
+    const tsk_size_t n = sizeof(values) / sizeof(*values);
+
+    for (j = 0; j < n; j++) {
+        values[j] = 3.5;
+    }
+    verify_radix_sorter(values, n);
+    for (j = 0; j < n; j++) {
+        values[j] = j % 2 == 0 ? 0.0 : -0.0;
+    }
+    verify_radix_sorter(values, n);
+    for (j = 0; j < n; j++) {
+        values[j] = (double) ((3 * j) % 5) - 2;
+    }
+    verify_radix_sorter(values, n);
+}
+
+static void
+test_radix_sorter_special_values(void)
+{
+    const double special[]
+        = { 0.0, -0.0, 1.0, -1.0, INFINITY, -INFINITY, DBL_MAX, -DBL_MAX, DBL_MIN,
+              -DBL_MIN, DBL_MIN / 1024, -DBL_MIN / 1024, 0.1, -0.1, 1e300, -1e300 };
+    const tsk_size_t num_special = sizeof(special) / sizeof(*special);
+    double values[80];
+    tsk_size_t j;
+    const tsk_size_t n = sizeof(values) / sizeof(*values);
+
+    /* Subnormal values */
+    CU_ASSERT_FATAL(DBL_MIN / 1024 > 0);
+    CU_ASSERT_FATAL(DBL_MIN / 1024 < DBL_MIN);
+    for (j = 0; j < n; j++) {
+        values[j] = special[(7 * j) % num_special];
+    }
+    verify_radix_sorter(values, n);
+}
+
+static void
+test_radix_sorter_significant_bits(void)
+{
+    double values[80];
+    tsk_size_t j;
+    const tsk_size_t n = sizeof(values) / sizeof(*values);
+    const uint64_t multiplier = UINT64_C(0x9E3779B97F4A7C15);
+    int num_bits, negative;
+    uint64_t hash;
+
+    /* The sort skips a pass when all the keys have the same digit, and the
+     * sorted records end up in a different buffer depending on whether the
+     * number of passes run is odd or even. Vary the number of significant
+     * bits in the values, from all values equal to all 52 bits of the
+     * mantissa in use, so that the sort runs every number of passes. */
+    for (negative = 0; negative < 2; negative++) {
+        for (num_bits = 0; num_bits <= 52; num_bits++) {
+            for (j = 0; j < n; j++) {
+                /* A value in [1, 2) with num_bits pseudorandom bits after
+                 * the binary point */
+                hash = (uint64_t) (j + 1) * multiplier;
+                values[j] = 1;
+                if (num_bits > 0) {
+                    values[j] += ldexp((double) (hash >> (64 - num_bits)), -num_bits);
+                }
+                if (negative && j % 2 == 1) {
+                    values[j] = -values[j];
+                }
+            }
+            verify_radix_sorter(values, n);
+        }
+    }
+}
+
+static void
+test_radix_sorter_random(void)
+{
+    const tsk_size_t n = 1000;
+    double *values = tsk_malloc(n * sizeof(*values));
+    tsk_size_t j;
+    uint64_t state = 1;
+    double x;
+    int exponent;
+
+    CU_ASSERT_FATAL(values != NULL);
+    for (j = 0; j < n; j++) {
+        /* Values of both signs over a wide range of magnitudes */
+        x = (double) radix_test_random(&state) / 2147483648.0 - 0.5;
+        exponent = (int) (radix_test_random(&state) % 121) - 60;
+        values[j] = ldexp(x, exponent);
+    }
+    verify_radix_sorter(values, n);
+    free(values);
+}
+
+static void
+test_radix_sorter_reuse(void)
+{
+    int ret;
+    double values[200];
+    tsk_id_t order[200];
+    const tsk_size_t sizes[] = { 200, 0, 1, 7, 200, 3 };
+    tsk_size_t j;
+    const tsk_size_t max_size = sizeof(values) / sizeof(*values);
+    tsk_radix_sorter_t sorter;
+
+    for (j = 0; j < max_size; j++) {
+        values[j] = (double) ((37 * j) % 101) / 8;
+        order[j] = (tsk_id_t) j;
+    }
+    ret = tsk_radix_sorter_init(&sorter, max_size);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    for (j = 0; j < sizeof(sizes) / sizeof(*sizes); j++) {
+        verify_radix_argsort(&sorter, values, sizes[j], order);
+    }
+    tsk_radix_sorter_free(&sorter);
+}
+
 static void
 test_meson_version(void)
 {
@@ -664,6 +883,12 @@ main(int argc, char **argv)
         { "test_avl_interleaved", test_avl_interleaved },
         { "test_avl_random", test_avl_random },
         { "test_bit_arrays", test_bit_arrays },
+        { "test_radix_sorter_empty", test_radix_sorter_empty },
+        { "test_radix_sorter_ties", test_radix_sorter_ties },
+        { "test_radix_sorter_special_values", test_radix_sorter_special_values },
+        { "test_radix_sorter_significant_bits", test_radix_sorter_significant_bits },
+        { "test_radix_sorter_random", test_radix_sorter_random },
+        { "test_radix_sorter_reuse", test_radix_sorter_reuse },
         { "test_meson_version", test_meson_version },
         { NULL, NULL },
     };

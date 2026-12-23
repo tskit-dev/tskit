@@ -1132,6 +1132,24 @@ tsk_size_t tsk_bitset_count(const tsk_bitset_t *self, tsk_size_t row);
 void tsk_bitset_get_items(
     const tsk_bitset_t *self, tsk_size_t row, tsk_id_t *items, tsk_size_t *n_items);
 
+/* Radix sorter */
+
+typedef struct {
+    uint64_t key;
+    tsk_id_t id;
+} tsk_radix_item_t;
+
+typedef struct {
+    tsk_size_t max_size;
+    tsk_radix_item_t *buffer;
+    tsk_size_t *counts;
+} tsk_radix_sorter_t;
+
+int tsk_radix_sorter_init(tsk_radix_sorter_t *self, tsk_size_t max_size);
+void tsk_radix_sorter_free(tsk_radix_sorter_t *self);
+void tsk_radix_sorter_argsort(
+    tsk_radix_sorter_t *self, const double *values, tsk_size_t n, tsk_id_t *indexes);
+
 #ifdef __cplusplus
 }
 #endif

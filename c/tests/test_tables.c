@@ -10685,6 +10685,161 @@ test_table_collection_check_integrity_bad_indexes_example(void)
     tsk_table_collection_free(&tables);
 }
 
+#define CMP3(a, b) (((a) > (b)) - ((a) < (b)))
+
+/* Compare two edges under the sort keys that define the edge indexes. */
+/* Compares edges a and b on the keys that define the edge insertion order,
+ * or the edge removal order: the coordinate, and then the position in the
+ * table, reversed for the removal order. */
+static int
+cmp_edge_index_keys(
+    const tsk_table_collection_t *tables, tsk_id_t a, tsk_id_t b, bool insertion)
+{
+    const double *x = insertion ? tables->edges.left : tables->edges.right;
+    int ret = CMP3(x[a], x[b]);
+
+    if (ret == 0) {
+        ret = insertion ? CMP3(a, b) : CMP3(b, a);
+    }
+    return ret;
+}
+
+static void
+verify_edge_indexes(const tsk_table_collection_t *tables)
+{
+    tsk_size_t j;
+    const tsk_id_t *I = tables->indexes.edge_insertion_order;
+    const tsk_id_t *O = tables->indexes.edge_removal_order;
+
+    CU_ASSERT_EQUAL_FATAL(
+        tsk_table_collection_check_integrity(tables, TSK_CHECK_INDEXES), 0);
+    /* The keys are distinct, so strictly increasing keys mean that each index
+     * is the unique sorted permutation. */
+    for (j = 1; j < tables->edges.num_rows; j++) {
+        CU_ASSERT_FATAL(cmp_edge_index_keys(tables, I[j - 1], I[j], true) < 0);
+        CU_ASSERT_FATAL(cmp_edge_index_keys(tables, O[j - 1], O[j], false) < 0);
+    }
+}
+
+static void
+test_table_collection_build_index_orderings(void)
+{
+    int ret;
+    tsk_id_t ret_id;
+    tsk_table_collection_t tables;
+    const tsk_id_t width = 8;
+    const tsk_id_t num_layers = 6;
+    const double L = 16;
+    tsk_id_t layer, j, k, parent, c1, c2;
+    int reversed;
+    double left;
+
+    /* Each layer of nodes shares a time, so that parents with equal times are
+     * common. Many edges share left and right coordinates, to exercise the
+     * tie breaking, and some left coordinates are negative zero. Parents
+     * with equal times are in increasing ID order in the first pass, and in
+     * decreasing order in the second. Both are valid orderings, and ties are
+     * broken by the order of the edges in the table in both. */
+    for (reversed = 0; reversed < 2; reversed++) {
+        ret = tsk_table_collection_init(&tables, 0);
+        CU_ASSERT_EQUAL_FATAL(ret, 0);
+        tables.sequence_length = L;
+        for (layer = 0; layer < num_layers; layer++) {
+            for (j = 0; j < width; j++) {
+                ret_id = tsk_node_table_add_row(
+                    &tables.nodes, 0, (double) layer, TSK_NULL, TSK_NULL, NULL, 0);
+                CU_ASSERT_FATAL(ret_id >= 0);
+            }
+        }
+        for (layer = 1; layer < num_layers; layer++) {
+            for (k = 0; k < width; k++) {
+                j = reversed ? width - 1 - k : k;
+                parent = layer * width + j;
+                /* Children must be in increasing ID order within a parent */
+                c1 = (layer - 1) * width + TSK_MIN(j, (j + 1) % width);
+                c2 = (layer - 1) * width + TSK_MAX(j, (j + 1) % width);
+                left = j % 2 == 0 ? 0.0 : -0.0;
+                ret_id = tsk_edge_table_add_row(
+                    &tables.edges, left, 2.5 + (double) (j % 3), parent, c1, NULL, 0);
+                CU_ASSERT_FATAL(ret_id >= 0);
+                ret_id = tsk_edge_table_add_row(
+                    &tables.edges, 8 + (double) (j % 2), L, parent, c1, NULL, 0);
+                CU_ASSERT_FATAL(ret_id >= 0);
+                ret_id = tsk_edge_table_add_row(&tables.edges, (double) (j % 3),
+                    8 + (double) (layer % 2), parent, c2, NULL, 0);
+                CU_ASSERT_FATAL(ret_id >= 0);
+            }
+        }
+        CU_ASSERT_EQUAL_FATAL(tables.edges.num_rows, 120);
+        ret = tsk_table_collection_build_index(&tables, 0);
+        CU_ASSERT_EQUAL_FATAL(ret, 0);
+        verify_edge_indexes(&tables);
+
+        /* A table with few edges */
+        ret = tsk_edge_table_truncate(&tables.edges, 12);
+        CU_ASSERT_EQUAL_FATAL(ret, 0);
+        ret = tsk_table_collection_build_index(&tables, 0);
+        CU_ASSERT_EQUAL_FATAL(ret, 0);
+        verify_edge_indexes(&tables);
+
+        tsk_table_collection_free(&tables);
+    }
+
+    /* No edges and one edge */
+    ret = tsk_table_collection_init(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    tables.sequence_length = 1;
+    ret = tsk_table_collection_build_index(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    verify_edge_indexes(&tables);
+    ret_id = tsk_node_table_add_row(&tables.nodes, 0, 0.0, TSK_NULL, TSK_NULL, NULL, 0);
+    CU_ASSERT_FATAL(ret_id >= 0);
+    ret_id = tsk_node_table_add_row(&tables.nodes, 0, 1.0, TSK_NULL, TSK_NULL, NULL, 0);
+    CU_ASSERT_FATAL(ret_id >= 0);
+    ret_id = tsk_edge_table_add_row(&tables.edges, 0, 1, 1, 0, NULL, 0);
+    CU_ASSERT_FATAL(ret_id >= 0);
+    ret = tsk_table_collection_build_index(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    verify_edge_indexes(&tables);
+    tsk_table_collection_free(&tables);
+}
+
+static void
+test_table_collection_build_index_equal_time_parents(void)
+{
+    int ret;
+    tsk_id_t ret_id;
+    tsk_table_collection_t tables;
+    tsk_size_t j;
+    /* Parents 4 and 5 have the same time, and the edges for parent 5 are
+     * first in the table. */
+    const tsk_id_t parent[] = { 5, 5, 4, 4 };
+    const tsk_id_t child[] = { 2, 3, 0, 1 };
+    const tsk_id_t insertion[] = { 0, 1, 2, 3 };
+    const tsk_id_t removal[] = { 3, 2, 1, 0 };
+
+    ret = tsk_table_collection_init(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    tables.sequence_length = 1;
+    for (j = 0; j < 6; j++) {
+        ret_id = tsk_node_table_add_row(&tables.nodes, j < 4 ? TSK_NODE_IS_SAMPLE : 0,
+            j < 4 ? 0.0 : 1.0, TSK_NULL, TSK_NULL, NULL, 0);
+        CU_ASSERT_FATAL(ret_id >= 0);
+    }
+    for (j = 0; j < 4; j++) {
+        ret_id
+            = tsk_edge_table_add_row(&tables.edges, 0, 1, parent[j], child[j], NULL, 0);
+        CU_ASSERT_FATAL(ret_id >= 0);
+    }
+    ret = tsk_table_collection_build_index(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    for (j = 0; j < 4; j++) {
+        CU_ASSERT_EQUAL(tables.indexes.edge_insertion_order[j], insertion[j]);
+        CU_ASSERT_EQUAL(tables.indexes.edge_removal_order[j], removal[j]);
+    }
+    tsk_table_collection_free(&tables);
+}
+
 static void
 test_table_collection_check_integrity_bad_indexes(void)
 {
@@ -12125,6 +12280,10 @@ main(int argc, char **argv)
             test_table_collection_check_integrity_no_populations },
         { "test_table_collection_check_integrity_bad_indexes_example",
             test_table_collection_check_integrity_bad_indexes_example },
+        { "test_table_collection_build_index_orderings",
+            test_table_collection_build_index_orderings },
+        { "test_table_collection_build_index_equal_time_parents",
+            test_table_collection_build_index_equal_time_parents },
         { "test_table_collection_check_integrity_bad_indexes",
             test_table_collection_check_integrity_bad_indexes },
         { "test_check_integrity_bad_mutation_parent_topology",

@@ -4,6 +4,17 @@
 
 In development
 
+**Performance improvements**
+
+- ``tsk_table_collection_build_index`` uses a radix sort, and is several
+  times faster on large tables. This also speeds up operations that rebuild
+  the indexes, such as ``tsk_treeseq_init`` with ``TSK_TS_INIT_BUILD_INDEXES``.
+  Edges with the same coordinate are now indexed in table order (reverse
+  table order for ``edge_removal_order``). This changes the indexes only for
+  tables in which parents with the same time are not in increasing ID order,
+  which are not produced by ``tsk_table_collection_sort``.
+  (:user:`andrewkern`, :issue:`3531`, :pr:`3532`)
+
 --------------------
 [1.3.2] - 2026-10-30
 --------------------

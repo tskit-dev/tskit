@@ -1393,3 +1393,109 @@ tsk_bitset_free(tsk_bitset_t *self)
 {
     tsk_safe_free(self->data);
 }
+
+/* Radix sorter. Sorts IDs by double values with a least-significant-digit
+ * radix sort on integer keys derived from the values. */
+
+#define TSK_RADIX_BITS   8
+#define TSK_RADIX_SIZE   (1 << TSK_RADIX_BITS)
+#define TSK_RADIX_PASSES 8
+#define TSK_RADIX_COUNTS (TSK_RADIX_PASSES * TSK_RADIX_SIZE)
+
+/* Returns an integer key such that keys compare in the same order as the
+ * values, for any values that are not NaN. */
+static inline uint64_t
+tsk_radix_sorter_key(double value)
+{
+    const uint64_t sign_bit = UINT64_C(1) << 63;
+    uint64_t key;
+
+    /* Adding zero maps -0.0 to +0.0, so that they have the same key. */
+    value += 0.0;
+    tsk_memcpy(&key, &value, sizeof(key));
+    /* The bit patterns of non-negative doubles are already in order, and
+     * those of negative doubles are in reverse order. */
+    return (key & sign_bit) ? ~key : key | sign_bit;
+}
+
+int
+tsk_radix_sorter_init(tsk_radix_sorter_t *self, tsk_size_t max_size)
+{
+    int ret = 0;
+
+    tsk_memset(self, 0, sizeof(*self));
+    self->max_size = max_size;
+    /* The records are moved back and forth between the two halves */
+    self->buffer = tsk_malloc(2 * max_size * sizeof(*self->buffer));
+    self->counts = tsk_malloc(TSK_RADIX_COUNTS * sizeof(*self->counts));
+    if (self->buffer == NULL || self->counts == NULL) {
+        ret = tsk_trace_error(TSK_ERR_NO_MEMORY);
+        goto out;
+    }
+out:
+    return ret;
+}
+
+void
+tsk_radix_sorter_free(tsk_radix_sorter_t *self)
+{
+    tsk_safe_free(self->buffer);
+    tsk_safe_free(self->counts);
+}
+
+/* Stably sorts the n IDs in indexes by values[indexes[j]]. IDs with equal
+ * values keep their input order. The values must not be NaN, and n must be
+ * at most the max_size that the sorter was initialised with. */
+void
+tsk_radix_sorter_argsort(
+    tsk_radix_sorter_t *self, const double *values, tsk_size_t n, tsk_id_t *indexes)
+{
+    const uint64_t mask = TSK_RADIX_SIZE - 1;
+    tsk_radix_item_t *a = self->buffer;
+    tsk_radix_item_t *b = self->buffer + self->max_size;
+    tsk_radix_item_t *swap;
+    tsk_size_t *counts = self->counts;
+    tsk_size_t *count;
+    tsk_size_t j, k, total, tmp;
+    unsigned int pass, shift;
+    uint64_t key;
+    uint64_t all_or = 0;
+    uint64_t all_and = UINT64_MAX;
+
+    tsk_bug_assert(n <= self->max_size);
+    tsk_memset(counts, 0, TSK_RADIX_COUNTS * sizeof(*counts));
+    for (j = 0; j < n; j++) {
+        key = tsk_radix_sorter_key(values[indexes[j]]);
+        a[j].key = key;
+        a[j].id = indexes[j];
+        all_or |= key;
+        all_and &= key;
+        for (pass = 0; pass < TSK_RADIX_PASSES; pass++) {
+            shift = pass * TSK_RADIX_BITS;
+            counts[pass * TSK_RADIX_SIZE + ((key >> shift) & mask)]++;
+        }
+    }
+    for (pass = 0; pass < TSK_RADIX_PASSES; pass++) {
+        shift = pass * TSK_RADIX_BITS;
+        if ((((all_or ^ all_and) >> shift) & mask) == 0) {
+            /* All the keys have the same digit */
+            continue;
+        }
+        count = counts + pass * TSK_RADIX_SIZE;
+        total = 0;
+        for (k = 0; k < TSK_RADIX_SIZE; k++) {
+            tmp = count[k];
+            count[k] = total;
+            total += tmp;
+        }
+        for (j = 0; j < n; j++) {
+            b[count[(a[j].key >> shift) & mask]++] = a[j];
+        }
+        swap = a;
+        a = b;
+        b = swap;
+    }
+    for (j = 0; j < n; j++) {
+        indexes[j] = a[j].id;
+    }
+}
