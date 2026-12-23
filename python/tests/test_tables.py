@@ -2281,17 +2281,18 @@ class TestTableCollectionIndexes:
 
 class TestBuildIndex:
     """
-    Tests that TableCollection.build_index() gives the edges sorted on the
-    keys that define the indexes.
+    Tests that TableCollection.build_index() gives the edges sorted by
+    coordinate, with ties in table order for the insertion order and in
+    reverse table order for the removal order.
     """
 
     def verify(self, tables):
         tables.drop_index()
         tables.build_index()
         edges = tables.edges
-        time = tables.nodes.time[edges.parent]
-        insertion = np.lexsort((edges.child, edges.parent, time, edges.left))
-        removal = np.lexsort((-edges.child, -edges.parent, -time, edges.right))
+        position = np.arange(edges.num_rows)
+        insertion = np.lexsort((position, edges.left))
+        removal = np.lexsort((-position, edges.right))
         np.testing.assert_array_equal(tables.indexes.edge_insertion_order, insertion)
         np.testing.assert_array_equal(tables.indexes.edge_removal_order, removal)
 
@@ -2336,7 +2337,7 @@ class TestBuildIndex:
     @pytest.mark.parametrize("num_edges", [10, 200])
     def test_equal_time_parents_in_decreasing_id_order(self, num_edges):
         # The sortedness requirements allow parents with the same time to be
-        # in any order.
+        # in any order, and the indexes follow the order in the table.
         tables = self.random_tables(num_edges, discrete=True, seed=42)
         edges = tables.edges
         time = tables.nodes.time[edges.parent]

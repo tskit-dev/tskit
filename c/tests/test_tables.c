@@ -10688,26 +10688,18 @@ test_table_collection_check_integrity_bad_indexes_example(void)
 #define CMP3(a, b) (((a) > (b)) - ((a) < (b)))
 
 /* Compare two edges under the sort keys that define the edge indexes. */
+/* Compares edges a and b on the keys that define the edge insertion order,
+ * or the edge removal order: the coordinate, and then the position in the
+ * table, reversed for the removal order. */
 static int
 cmp_edge_index_keys(
     const tsk_table_collection_t *tables, tsk_id_t a, tsk_id_t b, bool insertion)
 {
-    const tsk_edge_table_t *edges = &tables->edges;
-    const double *x = insertion ? edges->left : edges->right;
-    const double *time = tables->nodes.time;
-    const tsk_id_t pa = edges->parent[a];
-    const tsk_id_t pb = edges->parent[b];
-    const int sign = insertion ? 1 : -1;
+    const double *x = insertion ? tables->edges.left : tables->edges.right;
     int ret = CMP3(x[a], x[b]);
 
     if (ret == 0) {
-        ret = sign * CMP3(time[pa], time[pb]);
-    }
-    if (ret == 0) {
-        ret = sign * CMP3(pa, pb);
-    }
-    if (ret == 0) {
-        ret = sign * CMP3(edges->child[a], edges->child[b]);
+        ret = insertion ? CMP3(a, b) : CMP3(b, a);
     }
     return ret;
 }
@@ -10746,7 +10738,8 @@ test_table_collection_build_index_orderings(void)
      * common. Many edges share left and right coordinates, to exercise the
      * tie breaking, and some left coordinates are negative zero. Parents
      * with equal times are in increasing ID order in the first pass, and in
-     * decreasing order in the second. Both are valid orderings. */
+     * decreasing order in the second. Both are valid orderings, and ties are
+     * broken by the order of the edges in the table in both. */
     for (reversed = 0; reversed < 2; reversed++) {
         ret = tsk_table_collection_init(&tables, 0);
         CU_ASSERT_EQUAL_FATAL(ret, 0);
@@ -10808,6 +10801,42 @@ test_table_collection_build_index_orderings(void)
     ret = tsk_table_collection_build_index(&tables, 0);
     CU_ASSERT_EQUAL_FATAL(ret, 0);
     verify_edge_indexes(&tables);
+    tsk_table_collection_free(&tables);
+}
+
+static void
+test_table_collection_build_index_equal_time_parents(void)
+{
+    int ret;
+    tsk_id_t ret_id;
+    tsk_table_collection_t tables;
+    tsk_size_t j;
+    /* Parents 4 and 5 have the same time, and the edges for parent 5 are
+     * first in the table. */
+    const tsk_id_t parent[] = { 5, 5, 4, 4 };
+    const tsk_id_t child[] = { 2, 3, 0, 1 };
+    const tsk_id_t insertion[] = { 0, 1, 2, 3 };
+    const tsk_id_t removal[] = { 3, 2, 1, 0 };
+
+    ret = tsk_table_collection_init(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    tables.sequence_length = 1;
+    for (j = 0; j < 6; j++) {
+        ret_id = tsk_node_table_add_row(&tables.nodes, j < 4 ? TSK_NODE_IS_SAMPLE : 0,
+            j < 4 ? 0.0 : 1.0, TSK_NULL, TSK_NULL, NULL, 0);
+        CU_ASSERT_FATAL(ret_id >= 0);
+    }
+    for (j = 0; j < 4; j++) {
+        ret_id
+            = tsk_edge_table_add_row(&tables.edges, 0, 1, parent[j], child[j], NULL, 0);
+        CU_ASSERT_FATAL(ret_id >= 0);
+    }
+    ret = tsk_table_collection_build_index(&tables, 0);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    for (j = 0; j < 4; j++) {
+        CU_ASSERT_EQUAL(tables.indexes.edge_insertion_order[j], insertion[j]);
+        CU_ASSERT_EQUAL(tables.indexes.edge_removal_order[j], removal[j]);
+    }
     tsk_table_collection_free(&tables);
 }
 
@@ -12253,6 +12282,8 @@ main(int argc, char **argv)
             test_table_collection_check_integrity_bad_indexes_example },
         { "test_table_collection_build_index_orderings",
             test_table_collection_build_index_orderings },
+        { "test_table_collection_build_index_equal_time_parents",
+            test_table_collection_build_index_equal_time_parents },
         { "test_table_collection_check_integrity_bad_indexes",
             test_table_collection_check_integrity_bad_indexes },
         { "test_check_integrity_bad_mutation_parent_topology",
