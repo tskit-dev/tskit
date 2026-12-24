@@ -628,6 +628,133 @@ class TestJSONCodec:
 
 
 class TestJSONStructCodec:
+    @pytest.fixture
+    def records(self):
+        fields = {
+            "id": {"type": "integer", "binaryFormat": "q"},
+            "flag": {"type": "boolean", "binaryFormat": "?"},
+            "name": {"type": "string", "binaryFormat": "2s", "default": "NA"},
+            "pad": {"type": "null", "binaryFormat": "x"},
+            "values": {
+                "type": "array",
+                "items": {"type": "number", "binaryFormat": "d"},
+            },
+        }
+        return {
+            "codec": "json+struct",
+            "json": {"type": "object", "properties": {"label": {"type": "string"}}},
+            "struct": {
+                "type": "object",
+                "properties": {
+                    "records": {
+                        "type": "array",
+                        "items": {"type": "object", "properties": fields},
+                    }
+                },
+            },
+        }
+
+    @pytest.fixture
+    def record(self):
+        return {"id": 5, "flag": True, "name": "AB", "values": [1, 0.5], "pad": None}
+
+    def test_struct_records(self, records, record):
+        ms = tskit.MetadataSchema(records)
+        codec = ms.codec_instance
+        with patch.object(
+            codec, "_validate_struct", wraps=codec._validate_struct
+        ) as slow:
+            for entries in [[], [record], [record] * 100]:
+                row = {"label": "test", "records": entries}
+                encoded = ms.validate_and_encode_row(row)
+                assert encoded == ms.encode_row(row)
+                assert ms.decode_row(encoded) == row
+            slow.assert_not_called()
+
+    def test_struct_records_with_default(self, records, record):
+        ms = tskit.MetadataSchema(records)
+        del record["name"]
+        data = ms.validate_and_encode_row({"records": [record]})
+        assert ms.decode_row(data)["records"][0]["name"] == "NA"
+
+    def test_revalidate_struct_on_write(self, records, record):
+        tables = tskit.TableCollection(1)
+        tables.metadata_schema = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        tables.metadata = row
+        record["id"] = True
+        with pytest.raises(tskit.MetadataValidationError):
+            tables.metadata = row
+        assert tables.metadata["records"][0]["id"] == 5
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"id": True},
+            {"id": 1.5},
+            {"flag": 1},
+            {"name": None},
+            {"pad": 0},
+            {"values": "abc"},
+            {"values": [0, True]},
+            {"extra": 3},
+        ],
+    )
+    def test_invalid_struct_record(self, records, record, changes):
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record, record | changes]})
+
+    def test_required_struct_field(self, records, record):
+        ms = tskit.MetadataSchema(records)
+        del record["id"]
+        record["extra"] = 0
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record]})
+
+    def test_invalid_json_with_struct_records(self, records, record):
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"label": 1, "records": [record]})
+
+    def test_nested_struct_constraints(self, records, record):
+        array = records["struct"]["properties"]["records"]
+        array["items"]["properties"]["id"]["minimum"] = 6
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError, match="minimum"):
+            ms.validate_and_encode_row({"records": [record]})
+        record["id"] = 6
+        ms.validate_and_encode_row({"records": [record]})
+
+    @pytest.mark.parametrize(
+        "constraint",
+        [{"maxProperties": 0}, {"required": ["records", "missing"]}],
+    )
+    def test_struct_object_constraints(self, records, record, constraint):
+        records["struct"].update(constraint)
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record]})
+
+    def test_struct_array_constraints(self, records, record):
+        records["struct"]["properties"]["records"]["minItems"] = 2
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record]})
+        ms.validate_and_encode_row({"records": [record, record]})
+
+    def test_nullable_struct(self, records, record):
+        records["struct"]["type"] = ["object", "null"]
+        ms = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        assert ms.decode_row(ms.validate_and_encode_row(row)) == row
+
+    def test_struct_non_builtin_number(self, records, record):
+        record["values"] = [np.float32(0.5)]
+        ms = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        assert ms.decode_row(ms.validate_and_encode_row(row)) == row
+
     def test_requires_subschemas(self):
         with pytest.raises(
             tskit.MetadataSchemaValidationError,
