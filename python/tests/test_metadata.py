@@ -677,6 +677,16 @@ class TestJSONStructCodec:
         data = ms.validate_and_encode_row({"records": [record]})
         assert ms.decode_row(data)["records"][0]["name"] == "NA"
 
+    def test_revalidate_struct_on_write(self, records, record):
+        tables = tskit.TableCollection(1)
+        tables.metadata_schema = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        tables.metadata = row
+        record["id"] = True
+        with pytest.raises(tskit.MetadataValidationError):
+            tables.metadata = row
+        assert tables.metadata["records"][0]["id"] == 5
+
     @pytest.mark.parametrize(
         "changes",
         [
@@ -715,6 +725,35 @@ class TestJSONStructCodec:
             ms.validate_and_encode_row({"records": [record]})
         record["id"] = 6
         ms.validate_and_encode_row({"records": [record]})
+
+    @pytest.mark.parametrize(
+        "constraint",
+        [{"maxProperties": 0}, {"required": ["records", "missing"]}],
+    )
+    def test_struct_object_constraints(self, records, record, constraint):
+        records["struct"].update(constraint)
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record]})
+
+    def test_struct_array_constraints(self, records, record):
+        records["struct"]["properties"]["records"]["minItems"] = 2
+        ms = tskit.MetadataSchema(records)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row({"records": [record]})
+        ms.validate_and_encode_row({"records": [record, record]})
+
+    def test_nullable_struct(self, records, record):
+        records["struct"]["type"] = ["object", "null"]
+        ms = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        assert ms.decode_row(ms.validate_and_encode_row(row)) == row
+
+    def test_struct_non_builtin_number(self, records, record):
+        record["values"] = [np.float32(0.5)]
+        ms = tskit.MetadataSchema(records)
+        row = {"records": [record]}
+        assert ms.decode_row(ms.validate_and_encode_row(row)) == row
 
     def test_requires_subschemas(self):
         with pytest.raises(
