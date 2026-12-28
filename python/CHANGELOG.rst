@@ -4,6 +4,11 @@
 
 In development
 
+**Performance**
+
+- Speed up validation of repeated records in ``json+struct`` metadata.
+  (:user:`andrewkern`, :pr:`3533`)
+
 **Features**
 
 - ``TreeSequence.write_vcf`` and ``TreeSequence.as_vcf`` now accept an empty
