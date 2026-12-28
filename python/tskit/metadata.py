@@ -214,6 +214,103 @@ class NOOPCodec(AbstractMetadataCodec):
         return data
 
 
+def _struct_check(schema):
+    """
+    Build a fast check that a value is valid under a struct schema, for use when
+    encoding metadata. Returns a function that takes a value and returns True or
+    False, or None if the schema uses anything not handled here.
+
+    We normally validate metadata with the third-party ``jsonschema`` library,
+    which supports far more than struct schemas need. For every value it visits,
+    including each field of each record, it makes a new validator object and
+    looks up and runs a generator for each keyword in that value's schema. That
+    is slow for arrays with millions of records. Here we go through the schema
+    once, when the codec is made, and are left with only the type and key
+    comparisons to do for each value.
+
+    The check is sufficient but not necessary: if it returns True then
+    ``jsonschema`` would accept the value, but False only means that we don't
+    know. This is because it only recognizes ordinary Python values, i.e., those
+    whose type is exactly dict, list, int, float, bool, str or None, and real
+    numpy scalars in "number" fields, in records that have every field. Valid
+    values that it does not recognize include instances of subclasses of these
+    types and records that leave out a field with a default.
+
+    So, the caller must fall back to ``jsonschema`` if this returns None, or if
+    the check returns False. This also means that ``jsonschema`` produces all the
+    error messages.
+    """
+    keys = schema.keys() - {
+        "type",
+        "index",
+        "description",
+        "title",
+        "default",
+        "codec",
+        "binaryFormat",
+    }
+    kind = schema.get("type")
+    if len(keys) > 0 and kind not in ("object", "array"):
+        return None
+    if kind == "object":
+        if len(keys - {"properties", "additionalProperties", "required"}) > 0:
+            return None
+        properties = schema.get("properties", {})
+        if not set(schema.get("required", ())) <= properties.keys():
+            return None
+        fields = [(name, _struct_check(prop)) for name, prop in properties.items()]
+        if any(check is None for _, check in fields):
+            return None
+
+        def check_object(value):
+            if type(value) is not dict or len(value) != len(fields):
+                return False
+            for name, check in fields:
+                if name not in value or not check(value[name]):
+                    return False
+            return True
+
+        return check_object
+    if kind == "array":
+        array_keys = {
+            "items",
+            "length",
+            "arrayLengthFormat",
+            "noLengthEncodingExhaustBuffer",
+        }
+        if len(keys - array_keys) > 0:
+            return None
+        item = _struct_check(schema["items"])
+        if item is None:
+            return None
+
+        def check_array(value):
+            if type(value) is not list:
+                return False
+            for entry in value:
+                if not item(entry):
+                    return False
+            return True
+
+        return check_array
+    if kind == "number":
+        # bool is a subclass of int, but is not a valid number, so we compare types
+        return lambda value: (
+            type(value) is float
+            or type(value) is int
+            or isinstance(value, (np.floating, np.integer))
+        )
+    if kind == "integer":
+        return lambda value: type(value) is int
+    if kind == "boolean":
+        return lambda value: type(value) is bool
+    if kind == "string":
+        return lambda value: type(value) is str
+    if kind == "null":
+        return lambda value: value is None
+    return None
+
+
 class JSONStructCodec(AbstractMetadataCodec):
     """
     Pack canonical JSON metadata together with a struct-encoded binary payload.
@@ -291,6 +388,7 @@ class JSONStructCodec(AbstractMetadataCodec):
         self._struct_keys = set(struct_props.keys())
         self._validate_json = TSKITMetadataSchemaValidator(self.json_schema).validate
         self._validate_struct = TSKITMetadataSchemaValidator(self.struct_schema).validate
+        self._struct_check = _struct_check(self.struct_schema)
 
     def validate_row(self, row: Any) -> None:
         if not isinstance(row, dict):
@@ -301,7 +399,8 @@ class JSONStructCodec(AbstractMetadataCodec):
         json_data = {k: v for k, v in row.items() if k not in self._struct_keys}
         try:
             self._validate_json(json_data)
-            self._validate_struct(struct_data)
+            if self._struct_check is None or not self._struct_check(struct_data):
+                self._validate_struct(struct_data)
         except jsonschema.exceptions.ValidationError as ve:
             raise exceptions.MetadataValidationError(str(ve)) from ve
 
