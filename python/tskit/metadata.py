@@ -240,7 +240,16 @@ def _struct_check(schema):
     the check returns False. This also means that ``jsonschema`` produces all the
     error messages.
     """
+    if schema.get("type") == ["object", "null"]:
+        check = _struct_check({**schema, "type": "object"})
+        if check is None:
+            return None
+        return lambda value: value is None or check(value)
+
+    # None of these are used by jsonschema to validate a value, except for type
     keys = schema.keys() - {
+        "$schema",
+        "examples",
         "type",
         "index",
         "description",
@@ -387,8 +396,6 @@ class JSONStructCodec(AbstractMetadataCodec):
         self.struct_codec = StructCodec(self.struct_schema)
         self._struct_keys = set(struct_props.keys())
         self._validate_json = TSKITMetadataSchemaValidator(self.json_schema).validate
-        self._validate_struct = TSKITMetadataSchemaValidator(self.struct_schema).validate
-        self._struct_check = _struct_check(self.struct_schema)
 
     def validate_row(self, row: Any) -> None:
         if not isinstance(row, dict):
@@ -399,8 +406,7 @@ class JSONStructCodec(AbstractMetadataCodec):
         json_data = {k: v for k, v in row.items() if k not in self._struct_keys}
         try:
             self._validate_json(json_data)
-            if self._struct_check is None or not self._struct_check(struct_data):
-                self._validate_struct(struct_data)
+            self.struct_codec.validate_row(struct_data)
         except jsonschema.exceptions.ValidationError as ve:
             raise exceptions.MetadataValidationError(str(ve)) from ve
 
@@ -921,9 +927,16 @@ class StructCodec(AbstractMetadataCodec):
         except jsonschema.exceptions.SchemaError as ve:
             raise exceptions.MetadataSchemaValidationError(str(ve)) from ve
 
+        self._validate_struct = TSKITMetadataSchemaValidator(schema).validate
+        self._struct_check = _struct_check(schema)
+
         self.encode = StructCodec.make_encode(schema)
         decoder = StructCodec.make_decode(schema)
         self.decode = lambda buffer: decoder(iter(buffer))
+
+    def validate_row(self, row: Any) -> None:
+        if self._struct_check is None or not self._struct_check(row):
+            self._validate_struct(row)
 
     def encode(self, obj: Any) -> bytes:
         # Set by __init__

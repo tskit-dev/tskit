@@ -9,6 +9,9 @@ In development
 - Speed up validation of repeated records in ``json+struct`` metadata.
   (:user:`andrewkern`, :pr:`3533`)
 
+- Speed up validation of ``struct`` metadata when adding rows to tables.
+  (:user:`andrewkern`, :issue:`3534`)
+
 **Features**
 
 - ``TreeSequence.write_vcf`` and ``TreeSequence.as_vcf`` now accept an empty

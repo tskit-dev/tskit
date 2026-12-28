@@ -660,7 +660,7 @@ class TestJSONStructCodec:
 
     def test_struct_records(self, records, record):
         ms = tskit.MetadataSchema(records)
-        codec = ms.codec_instance
+        codec = ms.codec_instance.struct_codec
         with patch.object(
             codec, "_validate_struct", wraps=codec._validate_struct
         ) as slow:
@@ -755,7 +755,7 @@ class TestJSONStructCodec:
     def test_struct_numpy_number(self, records, record, value):
         record["values"] = [value]
         ms = tskit.MetadataSchema(records)
-        codec = ms.codec_instance
+        codec = ms.codec_instance.struct_codec
         row = {"records": [record]}
         with patch.object(
             codec, "_validate_struct", wraps=codec._validate_struct
@@ -1545,6 +1545,88 @@ class TestStructCodec:
             "binaryFormat": "d",
         }
         metadata.MetadataSchema(schema_with_additional)
+
+
+class TestStructCodecValidation:
+    """
+    Tests that rows validated without jsonschema are treated just as it would.
+    """
+
+    def schema(self, **kwargs):
+        schema = {
+            "$schema": "http://json-schema.org/schema#",
+            "codec": "struct",
+            "type": "object",
+            "examples": [{"id": 1, "values": [0.5]}],
+            "properties": {
+                "id": {"type": "integer", "binaryFormat": "q"},
+                "flag": {"type": "boolean", "binaryFormat": "?", "default": False},
+                "values": {
+                    "type": "array",
+                    "items": {"type": "number", "binaryFormat": "d"},
+                },
+            },
+        }
+        schema.update(kwargs)
+        return tskit.MetadataSchema(schema)
+
+    def row(self, **kwargs):
+        return {"id": 5, "flag": True, "values": [1, 0.5], **kwargs}
+
+    @pytest.mark.parametrize("type_", ["object", ["object", "null"]])
+    def test_valid_rows_skip_jsonschema(self, type_):
+        ms = self.schema(type=type_)
+        rows = [self.row(), self.row(values=[]), self.row(values=[np.float32(0.5)])]
+        if type_ != "object":
+            rows.append(None)
+        codec = ms.codec_instance
+        with patch.object(
+            codec, "_validate_struct", wraps=codec._validate_struct
+        ) as slow:
+            for row in rows:
+                encoded = ms.validate_and_encode_row(row)
+                assert encoded == ms.encode_row(row)
+                assert ms.decode_row(encoded) == row
+            slow.assert_not_called()
+
+    def test_default(self):
+        ms = self.schema()
+        row = self.row()
+        del row["flag"]
+        assert ms.decode_row(ms.validate_and_encode_row(row)) == self.row(flag=False)
+
+    @pytest.mark.parametrize("type_", ["object", ["object", "null"]])
+    @pytest.mark.parametrize(
+        "changes",
+        [{"id": True}, {"id": 0.5}, {"flag": 1}, {"values": [None]}, {"extra": 1}],
+    )
+    def test_invalid_rows(self, type_, changes):
+        ms = self.schema(type=type_)
+        with pytest.raises(tskit.MetadataValidationError):
+            ms.validate_and_encode_row(self.row(**changes))
+
+    @pytest.mark.parametrize("row", [None, [], "abc", {}])
+    def test_not_a_record(self, row):
+        with pytest.raises(tskit.MetadataValidationError):
+            self.schema().validate_and_encode_row(row)
+
+    def test_other_constraints(self):
+        properties = self.schema().schema["properties"]
+        properties["id"]["minimum"] = 6
+        for type_ in ("object", ["object", "null"]):
+            ms = self.schema(type=type_, properties=properties)
+            with pytest.raises(tskit.MetadataValidationError, match="minimum"):
+                ms.validate_and_encode_row(self.row(id=5))
+            ms.validate_and_encode_row(self.row(id=6))
+
+    def test_table_rows(self):
+        table = tskit.NodeTable()
+        table.metadata_schema = self.schema(type=["object", "null"])
+        table.add_row(metadata=self.row())
+        table.add_row(metadata=None)
+        with pytest.raises(tskit.MetadataValidationError):
+            table.add_row(metadata=self.row(id="1"))
+        assert [row.metadata for row in table] == [self.row(), None]
 
 
 class TestStructCodecRoundTrip:
