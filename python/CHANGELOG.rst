@@ -6,11 +6,9 @@ In development
 
 **Performance**
 
-- Speed up validation of repeated records in ``json+struct`` metadata.
-  (:user:`andrewkern`, :pr:`3533`)
-
-- Speed up validation of ``struct`` metadata when adding rows to tables.
-  (:user:`andrewkern`, :issue:`3534`)
+- Speed up validation of records when writing metadata using the ``struct`` codec
+  by implementing lighter-weight validation checks for simple cases.
+  (:user:`andrewkern`, :issue:`3534`, :pr:`3533`, :pr:`3535`)
 
 **Features**
 
