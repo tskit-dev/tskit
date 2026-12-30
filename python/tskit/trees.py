@@ -9692,8 +9692,7 @@ class TreeSequence:
         """
         if W.shape[0] != self.num_samples:
             raise ValueError("First trait dimension must be equal to number of samples.")
-        sds = np.std(W, axis=0)
-        if np.any(sds == 0):
+        if W.shape[0] > 0 and np.any(np.all((W == W[0]) & np.isfinite(W), axis=0)):
             raise ValueError(
                 "Weight columns must have positive variance", "to compute correlation."
             )

@@ -1779,6 +1779,14 @@ test_paper_ex_trait_covariance(void)
     CU_ASSERT_EQUAL_FATAL(ret, 0);
     CU_ASSERT_DOUBLE_EQUAL_FATAL(result, 0.0, 1e-6);
 
+    /* large constant weights should not overflow during mean calculation */
+    for (j = 0; j < 4; j++) {
+        weights[j] = 1e308;
+    }
+    ret = tsk_treeseq_trait_covariance(&ts, 1, weights, 0, NULL, TSK_STAT_SITE, &result);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_DOUBLE_EQUAL_FATAL(result, 0.0, 1e-6);
+
     tsk_treeseq_free(&ts);
     free(weights);
 }
@@ -1808,6 +1816,29 @@ test_paper_ex_trait_correlation(void)
     weights[0] = weights[1] = 0.0;
     weights[2] = weights[3] = 1.0;
 
+    ret = tsk_treeseq_trait_correlation(
+        &ts, 1, weights, 0, NULL, TSK_STAT_SITE, &result);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_DOUBLE_EQUAL_FATAL(result, 1.0, 1e-6);
+
+    /* large offset should not suffer catastrophic cancellation */
+    weights[0] = weights[1] = 1e9;
+    weights[2] = weights[3] = 1e9 + 1.0;
+    ret = tsk_treeseq_trait_correlation(
+        &ts, 1, weights, 0, NULL, TSK_STAT_SITE, &result);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_DOUBLE_EQUAL_FATAL(result, 1.0, 1e-6);
+
+    /* large and tiny scales should not overflow or underflow */
+    weights[0] = weights[1] = 0.0;
+    weights[2] = weights[3] = 1e200;
+    ret = tsk_treeseq_trait_correlation(
+        &ts, 1, weights, 0, NULL, TSK_STAT_SITE, &result);
+    CU_ASSERT_EQUAL_FATAL(ret, 0);
+    CU_ASSERT_DOUBLE_EQUAL_FATAL(result, 1.0, 1e-6);
+
+    weights[0] = weights[1] = 0.0;
+    weights[2] = weights[3] = 1e-200;
     ret = tsk_treeseq_trait_correlation(
         &ts, 1, weights, 0, NULL, TSK_STAT_SITE, &result);
     CU_ASSERT_EQUAL_FATAL(ret, 0);

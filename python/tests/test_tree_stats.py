@@ -5385,6 +5385,22 @@ class TraitCovarianceMixin:
         with pytest.raises(ValueError):
             ts.trait_correlation(W[1:, :])
 
+    def test_numerical_stability(self, ts_10_mut_recomb_fixture):
+        ts = self.get_example_ts(ts_10_mut_recomb_fixture)
+        W = np.column_stack(
+            [
+                np.arange(ts.num_samples, dtype=float),
+                (np.arange(ts.num_samples) % 2).astype(float),
+            ]
+        )
+        base = ts.trait_covariance(W, mode=self.mode)
+        self.assertArrayAlmostEqual(
+            base, ts.trait_covariance(W + 1e14, mode=self.mode), rtol=1e-6
+        )
+        huge_const = np.full((ts.num_samples, 1), 1e308)
+        res = ts.trait_covariance(huge_const, mode=self.mode)
+        self.assertArrayAlmostEqual(res, np.zeros_like(res))
+
 
 @pytest.mark.slow
 class TestBranchTraitCovariance(
@@ -5608,6 +5624,28 @@ class TraitCorrelationMixin:
         ts = self.get_example_ts(ts_10_mut_recomb_fixture)
         self.verify_centering(ts, trait_correlation, ts.trait_correlation)
         self.verify_standardising(ts, trait_correlation, ts.trait_correlation)
+
+    def test_numerical_stability(self, ts_10_mut_recomb_fixture):
+        ts = self.get_example_ts(ts_10_mut_recomb_fixture)
+        W = np.column_stack(
+            [
+                np.arange(ts.num_samples, dtype=float),
+                (np.arange(ts.num_samples) % 2).astype(float),
+            ]
+        )
+        base = ts.trait_correlation(W, mode=self.mode)
+        for shifted in [W + 1e9, W + 1e12]:
+            self.assertArrayAlmostEqual(
+                base, ts.trait_correlation(shifted, mode=self.mode), rtol=1e-6
+            )
+        for scale in [1e200, 1e300, 1e-200, 1e-300]:
+            self.assertArrayAlmostEqual(
+                base, ts.trait_correlation(W * scale, mode=self.mode)
+            )
+        extreme = np.where(W[:, 1:2] > 0, 1e308, -1e308)
+        self.assertArrayAlmostEqual(
+            base[..., 1:2], ts.trait_correlation(extreme, mode=self.mode)
+        )
 
 
 @pytest.mark.slow
